@@ -52,6 +52,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .opt.c{text-align:center;align-items:center}
 .opt[aria-pressed="true"]{border:2px solid var(--accent);background:var(--accent-soft);color:var(--accent-ink);font-weight:600;padding:9px 13px}
 .opt .d{font-size:13px;color:var(--muted);font-weight:400}
+.gchk{display:flex;width:100%;align-items:flex-start;gap:12px;text-align:left;background:none;border:0;padding:6px 0;min-height:44px;color:var(--ink);font:inherit;cursor:pointer}
+.gchk i{flex:none;width:24px;height:24px;border-radius:6px;border:2px solid var(--field);background:var(--surface);display:grid;place-items:center;margin-top:1px}
+.gchk[aria-pressed="true"] i{background:var(--accent);border-color:var(--accent)}
+.gchk[aria-pressed="true"] i::after{content:"";width:11px;height:6px;border-left:2.5px solid var(--on-accent);border-bottom:2.5px solid var(--on-accent);transform:translateY(-1px) rotate(-45deg)}
+.pq{display:flex;flex-direction:column;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.pq .yn{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pq .yn .opt{min-height:42px}
 .opt[aria-pressed="true"] .d{color:var(--accent-ink)}
 .chip{font-size:12px;font-weight:600;padding:4px 9px;border-radius:4px;background:var(--soft);color:var(--ink);white-space:nowrap}
 .chip.a{background:var(--accent-soft);color:var(--accent-ink)}
@@ -1874,8 +1881,51 @@ function repsLabel(it){
 }
 
 /* ---------- render ---------- */
+/* ---------- antes de começar: aviso, 18+, triagem de saúde e termos ---------- */
+const PARQ = [
+  'Algum médico já disse que você tem problema no coração ou pressão alta?',
+  'Você sente dor no peito em repouso, no dia a dia ou quando faz atividade física?',
+  'Você perdeu o equilíbrio por tontura ou desmaiou nos últimos 12 meses?',
+  'Você tem alguma outra doença crônica diagnosticada, como diabetes, asma ou doença nos rins?',
+  'Você toma remédio de uso contínuo para alguma condição de saúde?',
+  'Você tem problema nos ossos, articulações ou músculos que pode piorar com exercício?',
+  'Algum médico já disse que você só deve fazer atividade física com supervisão?',
+  'Você está grávida ou teve bebê nos últimos 6 meses?'
+];
+const TERMOS = [
+  'O StillOn é uma ferramenta gratuita de apoio ao treino e à alimentação, em versão de teste.',
+  'Ele não é um serviço médico, de nutrição ou de educação física, não faz diagnóstico e não substitui a avaliação de um profissional.',
+  'As sugestões de exercícios, cargas, calorias e gordura corporal são estimativas gerais e podem não servir para o seu caso.',
+  'Você é responsável por avaliar se está apta a treinar, usar cargas seguras, cuidar da técnica e parar o exercício se sentir dor, tontura, falta de ar fora do normal ou mal-estar. Nesses casos, procure atendimento médico.',
+  'Por ser uma versão de teste, o app pode ter erros e mudar sem aviso. Faça backup dos seus dados no Perfil.',
+  'Seus dados ficam guardados só no seu aparelho, como explica a política de privacidade.',
+  'O uso é permitido apenas para maiores de 18 anos.'
+];
+function siteUrl(){ const c = window.APP_CONFIG || {}; return c.site || 'https://ksmendes12-a11y.github.io/StillOn/'; }
+function renderGate(){
+  const g = UI.gate = UI.gate || { adult: false, q: PARQ.map(() => null), lib: false, terms: false };
+  const yes = g.q.some(v => v === true), done = g.q.every(v => v !== null);
+  const ok = g.adult && done && (!yes || g.lib) && g.terms;
+  const chk = (k, txt) => `<button class="gchk" data-a="gate-chk" data-val="${k}" aria-pressed="${g[k] ? 'true' : 'false'}"><i></i><span>${txt}</span></button>`;
+  return `<span class="brand" aria-label="StillOn">Still<b>On</b></span><h1>Antes de começar</h1>${installCard(true)}
+    <div class="card" style="background:var(--accent-soft);gap:6px"><span style="font-weight:600;color:var(--accent-ink)">Versão de teste</span><p class="small">O StillOn é uma ferramenta de apoio e <strong>não substitui</strong> a orientação de médico, nutricionista ou profissional de educação física. Pare o exercício se sentir dor, tontura, falta de ar fora do normal ou mal-estar.</p></div>
+    <div class="card">${chk('adult', 'Tenho 18 anos ou mais.')}</div>
+    <div class="card" style="gap:0"><span style="font-weight:600">Sua saúde</span><p class="small muted" style="margin:4px 0 4px">Responda com sinceridade. As respostas ficam só no seu celular.</p>
+      ${PARQ.map((t, i) => `<div class="pq"><span class="small" style="font-weight:500">${t}</span><div class="yn"><button class="opt c" data-a="gate-q" data-i="${i}" data-val="0" aria-pressed="${g.q[i] === false}">Não</button><button class="opt c" data-a="gate-q" data-i="${i}" data-val="1" aria-pressed="${g.q[i] === true}">Sim</button></div></div>`).join('')}
+    </div>
+    ${yes ? `<div class="card" style="background:var(--warn-bg);gap:8px"><span style="font-weight:600;color:var(--warn)">Fale com um médico antes de treinar</span><p class="small">Por causa das suas respostas, o mais seguro é passar por uma consulta, mostrar essas respostas e pedir liberação para atividade física. Com a liberação, você pode seguir.</p>${chk('lib', 'Tenho liberação médica para fazer atividade física.')}</div>` : ''}
+    <div class="card" style="gap:6px">
+      <details><summary class="small" style="cursor:pointer;font-weight:600">Ler os termos de uso</summary><ol class="small muted" style="margin:8px 0 0;padding-left:20px;display:flex;flex-direction:column;gap:6px">${TERMOS.map(t => `<li>${t}</li>`).join('')}</ol></details>
+      <p class="small muted">Política de privacidade completa: <span style="user-select:all;color:var(--ink)">${esc(siteUrl())}privacidade.html</span></p>
+      ${chk('terms', 'Li e concordo com os termos de uso e a política de privacidade.')}
+    </div>
+    <button class="btn" data-a="gate-ok" ${ok ? '' : 'disabled'}>Continuar</button>
+    ${ok ? '' : `<p class="small muted" style="text-align:center">${!g.adult ? 'Confirme que tem 18 anos ou mais.' : !done ? 'Responda todas as perguntas de saúde.' : yes && !g.lib ? 'Confirme a liberação médica para continuar.' : 'Aceite os termos para continuar.'}</p>`}`;
+}
+
 function render(){
   const app = $('#app');
+  if (!S.main.aceite) { app.innerHTML = renderGate(); renderLayer(); return; }
   if (UI.ob) { app.innerHTML = renderOnboarding(); renderLayer(); return; }
   if (UI.run) { app.innerHTML = renderRun(); renderLayer(); mountAnim(); return; }
   try { runAutoVol(); } catch(e){}
@@ -3501,6 +3551,7 @@ function renderPerfil(){
     <button class="btn ghost" data-a="reform">Revisar o treino agora</button>
     <button class="btn ghost" data-a="redo">Refazer questionário</button>
     ${backupCard()}
+    ${S.main.aceite ? `<div class="card" style="gap:6px"><span style="font-weight:600">Saúde e termos</span><p class="small muted">Triagem de saúde e termos aceitos em ${fmtDate(S.main.aceite.em)}. Refaça a triagem se algo mudou na sua saúde.</p><button class="btn ghost sm" data-a="gate-redo">Refazer triagem de saúde</button></div>` : ''}
     ${STATS.on ? `<div class="card"><div class="between" style="align-items:center;gap:12px"><div class="stack" style="gap:2px;min-width:0"><span style="font-weight:600">Estatísticas anônimas</span><span class="small muted">Conta quantas pessoas usam o app e quais telas mais usam. Nunca envia peso, medidas, refeições ou nome.</span></div><button class="btn ghost sm" style="flex:none" data-a="stats-toggle">${STATS.off() ? 'Ativar' : 'Desativar'}</button></div></div>` : ''}
     <button class="link warn" style="align-self:center" data-a="reset-open">Recomeçar do zero</button>
     <p class="small muted">${S.mode==='db'?'Seus dados ficam salvos na sua conta e aparecem em qualquer aparelho.':(window.APP_CONFIG ? 'Seus dados estão salvos só neste celular.' : 'Seus dados estão salvos só neste navegador.')}</p>
@@ -3558,6 +3609,12 @@ document.addEventListener('click', async ev => {
   if (a === 'exit-no') { UI.confirmExit = false; render(); return; }
   if (a === 'exit-yes') { UI.confirmExit = false; clearDraft(); clearInterval(restTimer); render(); return; }
   if (a === 'ready') { const rd = (S.main.ready && S.main.ready.date === today()) ? S.main.ready : { date: today() }; rd[el.dataset.g] = Number(val); S.main.ready = rd; if (readyToday()) { saveMain(); UI.readyEdit = false; } render(); return; }
+  if (a === 'gate-chk') { const g = UI.gate; if (g) { g[val] = !g[val]; render(); } return; }
+  if (a === 'gate-q') { const g = UI.gate; if (g) { g.q[Number(el.dataset.i)] = val === '1'; if (!g.q.some(v => v)) g.lib = false; render(); } return; }
+  if (a === 'gate-ok') { const g = UI.gate; if (!g) return; const yes = g.q.some(v => v);
+    S.main.aceite = { v: 1, em: today(), maior18: true, triagem: g.q.slice(), liberacao: yes ? !!g.lib : null }; UI.gate = null; saveMain();
+    STATS.track('aceite_termos', { triagem_sim: yes }); render(); window.scrollTo(0,0); return; }
+  if (a === 'gate-redo') { delete S.main.aceite; UI.gate = null; saveMain(); render(); window.scrollTo(0,0); return; }
   if (a === 'inst-x') { try { localStorage.setItem('pt_inst', 'x'); } catch(e){} render(); return; }
   if (a === 'inst-go') { if (instPrompt) { const pr = instPrompt; instPrompt = null; try { await pr.prompt(); } catch(e){} render(); } return; }
   if (a === 'bk-export') { exportBackup(); return; }
