@@ -35,7 +35,9 @@ const head = `<!DOCTYPE html>
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="description" content="Treino de academia que ajusta as cargas sozinho, com dieta e avaliação física.">
 <style>${fontCss}</style>
-<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style>
+<style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}
+/* no site e no app não existe a barra do Claude por cima: tira a folga extra do topo */
+@media (max-width: 600px){html #app{padding-top:16px}}</style>
 <script>window.APP_CONFIG = ${JSON.stringify({ standalone: true, name: cfg.name, version: cfg.version, aiEndpoint: cfg.aiEndpoint || null, contato: cfg.contato || '', analyticsKey: cfg.analyticsKey || '' })};</script>
 </head>
 <body>
