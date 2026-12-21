@@ -75,4 +75,34 @@ self.addEventListener('fetch', e => {
 // domínio próprio no GitHub Pages (só preencha "domain" depois de configurar o DNS)
 if (cfg.domain) fs.writeFileSync(path.join(www, 'CNAME'), cfg.domain + '\n'); else if (fs.existsSync(path.join(www, 'CNAME'))) fs.unlinkSync(path.join(www, 'CNAME'));
 fs.writeFileSync(path.join(www, '.nojekyll'), '');
+
+// 5. site completo (GitHub Pages): página de apresentação na raiz e o app em /app
+{
+  const site = path.join(root, 'site');
+  fs.rmSync(site, { recursive: true, force: true });
+  fs.cpSync(www, path.join(site, 'app'), { recursive: true });
+  fs.rmSync(path.join(site, 'app', 'CNAME'), { force: true }); fs.rmSync(path.join(site, 'app', '.nojekyll'), { force: true });
+  fs.cpSync(path.join(root, 'assets', 'site'), path.join(site, 'img'), { recursive: true });
+  const esc = t => String(t).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+  const email = (cfg.contato || '').trim();
+  const meses = ['janeiro','fevereiro','março','abril','maio','junho','julho','agosto','setembro','outubro','novembro','dezembro'];
+  const d = new Date(cfg.politicaData || Date.now());
+  const vars = {
+    '{{CONTATO}}': email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : '(o e-mail de contato será publicado aqui em breve)',
+    '{{CONTATO_LINK}}': email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : '',
+    '{{RESPONSAVEL}}': esc(cfg.responsavel || 'StillOn'),
+    '{{DATA}}': `${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`,
+    '{{ANO}}': String(new Date().getFullYear()),
+  };
+  for (const f of fs.readdirSync(path.join(root, 'site-src'))) {
+    let t = fs.readFileSync(path.join(root, 'site-src', f), 'utf8');
+    for (const [k, v] of Object.entries(vars)) t = t.split(k).join(v);
+    fs.writeFileSync(path.join(site, f), t);
+  }
+  // quem já tinha o app guardado no endereço antigo (raiz): limpa o service worker antigo
+  fs.writeFileSync(path.join(site, 'sw.js'), "self.addEventListener('install',()=>self.skipWaiting());self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.map(x=>caches.delete(x)))).then(()=>self.registration.unregister()).then(()=>self.clients.matchAll()).then(cs=>cs.forEach(c=>c.navigate(c.url))));});\n");
+  if (cfg.domain) fs.writeFileSync(path.join(site, 'CNAME'), cfg.domain + '\n');
+  fs.writeFileSync(path.join(site, '.nojekyll'), '');
+  console.log('site/ gerado: apresentação + app/');
+}
 console.log(`www/ gerado: ${(out.length / 1024).toFixed(0)} KB · ${cfg.name} ${cfg.version}`);

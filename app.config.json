@@ -8,5 +8,6 @@
   "aiEndpoint": null,
   "contato": "",
   "analyticsKey": "",
-  "domain": ""
+  "domain": "",
+  "responsavel": ""
 }
