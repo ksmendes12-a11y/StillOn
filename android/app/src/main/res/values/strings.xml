@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">StillOn</string>
+    <string name="title_activity_main">StillOn</string>
+    <string name="package_name">br.com.stillon.app</string>
+    <string name="custom_url_scheme">br.com.stillon.app</string>
+</resources>

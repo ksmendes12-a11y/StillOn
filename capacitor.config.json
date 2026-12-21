@@ -1,0 +1,8 @@
+{
+  "appId": "br.com.stillon.app",
+  "appName": "StillOn",
+  "webDir": "www",
+  "android": {
+    "backgroundColor": "#ECE5D5"
+  }
+}

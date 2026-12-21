@@ -1,0 +1,67 @@
+# Gera o app Android automaticamente.
+# - APK de teste: para instalar direto no celular (aba Actions > execução > Artifacts).
+# - AAB assinado: o arquivo que vai para a Google Play (só quando a chave estiver nos Secrets).
+name: App Android
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      HAS_KEY: ${{ secrets.KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Montar o app (www) e copiar para o Android
+        run: |
+          npm run build
+          npx cap sync android
+          echo "VERSION_NAME=$(node -p "require('./app.config.json').version")" >> $GITHUB_ENV
+
+      - name: APK de teste
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apk-teste-${{ github.run_number }}
+          path: android/app/build/outputs/apk/debug/*.apk
+
+      - name: Preparar a chave de assinatura
+        if: env.HAS_KEY == 'true'
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > $RUNNER_TEMP/upload.keystore
+          echo "KEYSTORE_FILE=$RUNNER_TEMP/upload.keystore" >> $GITHUB_ENV
+
+      - name: AAB para a Google Play
+        if: env.HAS_KEY == 'true'
+        working-directory: android
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew bundleRelease --no-daemon
+
+      - uses: actions/upload-artifact@v4
+        if: env.HAS_KEY == 'true'
+        with:
+          name: aab-play-${{ github.run_number }}
+          path: android/app/build/outputs/bundle/release/*.aab

@@ -1,0 +1,12 @@
+{
+  "name": "StillOn",
+  "shortName": "StillOn",
+  "appId": "br.com.stillon.app",
+  "version": "0.1.0",
+  "themeColor": "#1E2A22",
+  "backgroundColor": "#ECE5D5",
+  "aiEndpoint": null,
+  "contato": "",
+  "analyticsKey": "",
+  "domain": ""
+}
