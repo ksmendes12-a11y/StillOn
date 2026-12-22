@@ -93,6 +93,8 @@ fs.writeFileSync(path.join(www, '.nojekyll'), '');
     '{{RESPONSAVEL}}': esc(cfg.responsavel || 'StillOn'),
     '{{DATA}}': `${d.getDate()} de ${meses[d.getMonth()]} de ${d.getFullYear()}`,
     '{{ANO}}': String(new Date().getFullYear()),
+    '{{ANALYTICS_KEY}}': /^[A-Z]-[A-Z]{2}-\w+$/.test(cfg.analyticsKey || '') ? cfg.analyticsKey : '',
+    '{{VERSAO}}': esc(cfg.version || ''),
   };
   for (const f of fs.readdirSync(path.join(root, 'site-src'))) {
     let t = fs.readFileSync(path.join(root, 'site-src', f), 'utf8');

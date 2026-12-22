@@ -1313,6 +1313,7 @@ const STAT_EV = { sessions: 'treino_concluido', cardios: 'atividade_registrada',
 function statItem(coll, it){
   const pr = coll === 'sessions' ? { divisao: it.split || '', minutos: it.minutes >= 60 ? '60+' : it.minutes >= 40 ? '40-59' : '<40' } : coll === 'cardios' ? { tipo: it.tipo || 'Cardio', extra: !!it.extra } : {};
   if (STAT_EV[coll]) STATS.track(STAT_EV[coll], pr);
+  if (coll === 'sessions' && S.sessions.length === 1) STATS.track('primeiro_treino_concluido');
 }
 
 /* ---------- backup: exportar e importar ---------- */
