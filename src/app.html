@@ -1982,12 +1982,14 @@ const TERMOS = [
   'O uso é permitido apenas para maiores de 18 anos.'
 ];
 function siteUrl(){ const c = window.APP_CONFIG || {}; return c.site || 'https://stillon.com.br/'; }
+/* quem já usa o StillOn traz os dados antes de responder tudo de novo */
+function trazerCard(){ return `<div class="card" style="gap:8px"><span style="font-weight:600">Já usa o StillOn?</span><p class="small muted">Traga seu perfil, treinos e cargas do backup. Você não precisa responder tudo de novo.</p><button class="btn ghost sm" data-a="bk-import">Trazer meus dados</button></div>`; }
 function renderGate(){
   const g = UI.gate = UI.gate || { adult: false, q: PARQ.map(() => null), lib: false, terms: false };
   const yes = g.q.some(v => v === true), done = g.q.every(v => v !== null);
   const ok = g.adult && done && (!yes || g.lib) && g.terms;
   const chk = (k, txt) => `<button class="gchk" data-a="gate-chk" data-val="${k}" aria-pressed="${g[k] ? 'true' : 'false'}"><i></i><span>${txt}</span></button>`;
-  return `<span class="brand" aria-label="StillOn">Still<b>On</b></span><h1>Antes de começar</h1>${installCard(true)}
+  return `<span class="brand" aria-label="StillOn">Still<b>On</b></span><h1>Antes de começar</h1>${trazerCard()}${installCard(true)}
     <div class="card" style="background:var(--accent-soft);gap:6px"><span style="font-weight:600;color:var(--accent-ink)">Versão de teste</span><p class="small">O StillOn é uma ferramenta de apoio e <strong>não substitui</strong> a orientação de médico, nutricionista ou profissional de educação física. Pare o exercício se sentir dor, tontura, falta de ar fora do normal ou mal-estar.</p></div>
     <div class="card">${chk('adult', 'Tenho 18 anos ou mais.')}</div>
     <div class="card" style="gap:0"><span style="font-weight:600">Sua saúde</span><p class="small muted" style="margin:4px 0 4px">Responda com sinceridade. As respostas ficam só no seu celular.</p>
@@ -2027,7 +2029,7 @@ function installCard(onb){
   const how = ios ? `No Safari, toque em <strong>Compartilhar</strong> (o quadrado com a seta para cima) e depois em <strong>Adicionar à Tela de Início</strong>.${onb ? ' Faça isso antes de começar: no iPhone, o que você registrar aqui no navegador não aparece no app instalado.' : ''}`
     : instPrompt ? 'Ele abre direto da tela inicial, em tela cheia, como os outros apps.' : 'No Chrome, toque no menu <strong>⋮</strong> e depois em <strong>Instalar app</strong> ou <strong>Adicionar à tela inicial</strong>.';
   return `<div class="card" style="gap:8px;border:1px solid var(--hi-line)"><div class="between" style="align-items:flex-start;gap:8px"><span style="font-weight:600">Instale o StillOn no seu celular</span>${onb ? '' : '<button class="link" style="padding:0;min-height:32px;flex:none" data-a="inst-x" aria-label="Fechar aviso">' + svg('x') + '</button>'}</div>
-    <p class="small muted">${how}</p>${and && instPrompt ? '<button class="btn sm" data-a="inst-go">Instalar app</button>' : ''}</div>`;
+    <p class="small muted">${ios && !onb ? 'No iPhone, o app instalado começa vazio. Para levar seus dados:' : how}</p>${ios && !onb ? `<ol class="small" style="margin:0;padding-left:20px;display:flex;flex-direction:column;gap:6px"><li>Toque em <strong>Guardar meus dados</strong> e escolha <strong>Salvar em Arquivos</strong>.</li><li>No Safari, toque em <strong>Compartilhar</strong> e em <strong>Adicionar à Tela de Início</strong>.</li><li>Abra o StillOn pelo ícone e toque em <strong>Trazer meus dados</strong>.</li></ol><button class="btn sm" data-a="bk-export">Guardar meus dados</button>` : ''}${and && instPrompt ? '<button class="btn sm" data-a="inst-go">Instalar app</button>' : ''}</div>`;
 }
 
 function renderTabs(){
@@ -2043,7 +2045,7 @@ function renderOnboarding(){
   const bar = `<div class="stack"><div class="between small muted"><span>Etapa ${s+1} de ${OB_STEPS.length}</span><span>${OB_STEPS[s]}</span></div><div class="bar" style="grid-template-columns:repeat(${OB_STEPS.length},minmax(0,1fr))">${OB_STEPS.map((_,i)=>`<span class="${i<=s?'on':''}"></span>`).join('')}</div></div>`;
   let body = '', ok = true;
   if (s === 0) {
-    body = `<span class="brand" aria-label="StillOn">Still<b>On</b></span><h1>Vamos montar seu treino</h1><p class="muted">Essas respostas ajustam exercícios, cargas e a estimativa de gordura.</p>${installCard(true)}
+    body = `<span class="brand" aria-label="StillOn">Still<b>On</b></span><h1>Vamos montar seu treino</h1><p class="muted">Essas respostas ajustam exercícios, cargas e a estimativa de gordura.</p>${S.main.profile ? '' : trazerCard()}${installCard(true)}
       <label class="f">Como quer ser chamado? (opcional)<input class="in" id="ob-nome" autocomplete="given-name" maxlength="24" value="${esc(d.nome||'')}"></label>
       <div class="stack"><span style="font-weight:600">Sexo</span><div class="grid2">${opt('sexo','m','Masculino','',d.sexo==='m','c')}${opt('sexo','f','Feminino','',d.sexo==='f','c')}</div></div>
       <div class="grid3"><label class="f">Idade<input class="in" id="ob-idade" inputmode="numeric" value="${esc(d.idade||'')}"></label>
