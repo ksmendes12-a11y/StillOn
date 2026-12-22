@@ -1832,7 +1832,7 @@ function buildCustom(day, minutes, place, opts, goal, ph, ret, sp){
     const slot = slotOf(e.id) || 'core'; const g = GROUP[slot];
     const warm = minutes >= 45 && !seenG.has(g) && (EX[e.id].type || 'acc') !== 'iso'; seenG.add(g);
     let sets = Math.max(1, Math.min(6, e.sets || 3)); if (ret && ret.sets) sets = Math.max(2, sets + ret.sets);
-    return Object.assign(makeItem(e.id, slot, i, cbGroupsOf(e.id).some(x => foco.has(x)), goal, ph, ret, minutes, sets, warm, place), e.orig ? { orig: e.orig } : {});
+    return Object.assign(makeItem(e.id, slot, i, cbGroupsOf(e.id).some(x => foco.has(x)), goal, ph, ret, P().minutos || 45, sets, warm, place), e.orig ? { orig: e.orig } : {});
   });
   const W = {20:4, 30:5, 45:7, 60:8, 75:10}[minutes] || 7; const cardio = cardioFim(minutes, W);
   const dl = !opts.preview && isDeload(); const rdy = opts.preview ? null : readyToday(); const light = !dl && !!rdy && readyScore(rdy) <= 2;
@@ -2443,7 +2443,7 @@ function treinoHoje(){
   const p = P(); const place = curPlace(); const m = minHoje(); const w = buildWorkout(m || p.minutos || 45, place, Object.assign({ limita: !!m }, todayOpts()));
   const tr = hojeTrocas(); w.tirados = [];
   if (tr) { w.items = w.items.map((it, i) => { const k = it.orig || it.id; const n = tr[k]; if (n === undefined) return it; if (n === '') { w.tirados.push(k); return null; } if (!EX[n] || !available(n, place)) return it;
-    return Object.assign(makeItem(n, it.slot, i, it.prio, GOALS[p.objetivo] || GOALS.definir, phase(), retorno(), w.minutes, it.sets, it.warm, place), n === k ? {} : { orig: k }); }).filter(Boolean); }
+    return Object.assign(makeItem(n, it.slot, i, it.prio, GOALS[p.objetivo] || GOALS.definir, phase(), retorno(), w.custom ? p.minutos || 45 : w.minutes, it.sets, it.warm, place), n === k ? {} : { orig: k }); }).filter(Boolean); }
   return w;
 }
 /* o que mudou em relação ao plano */
@@ -2746,7 +2746,7 @@ function doSwap(id, remember){
   const r = UI.run, it = r.w.items[r.idx];
   if (UI.swapKeep && !remember) keepSwap(it, id, r.w.place);
   if (remember) { S.main.avoid = S.main.avoid || {}; S.main.avoid[it.id] = remember; }
-  const ni = makeItem(id, it.slot, r.idx, it.prio, GOALS[P().objetivo] || GOALS.definir, phase(), retorno(), r.w.minutes, it.sets, it.warm, r.w.place);
+  const ni = makeItem(id, it.slot, r.idx, it.prio, GOALS[P().objetivo] || GOALS.definir, phase(), retorno(), r.w.custom ? P().minutos || 45 : r.w.minutes, it.sets, it.warm, r.w.place);
   if (it.orig || r.w.custom) { ni.orig = it.orig || it.id; if (ni.orig === ni.id) delete ni.orig; }
   ni.trocado = true; r.w.items[r.idx] = ni; r.logs[r.idx] = {id, sets:[], rir:null}; r.set = 0; r.askRir = false;
   UI.modal = null; UI.swapCtx = null; render();
