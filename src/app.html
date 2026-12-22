@@ -1901,7 +1901,7 @@ const TERMOS = [
   'Seus dados ficam guardados só no seu aparelho, como explica a política de privacidade.',
   'O uso é permitido apenas para maiores de 18 anos.'
 ];
-function siteUrl(){ const c = window.APP_CONFIG || {}; return c.site || 'https://ksmendes12-a11y.github.io/StillOn/'; }
+function siteUrl(){ const c = window.APP_CONFIG || {}; return c.site || 'https://stillon.com.br/'; }
 function renderGate(){
   const g = UI.gate = UI.gate || { adult: false, q: PARQ.map(() => null), lib: false, terms: false };
   const yes = g.q.some(v => v === true), done = g.q.every(v => v !== null);
