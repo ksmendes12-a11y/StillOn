@@ -2000,19 +2000,33 @@ function ficRecebe(r, foto){
   f.erro = ''; const cabe = 7 - f.treinos.length; if (r.treinos.length > cabe) f.sobrou = (f.sobrou || 0) + r.treinos.length - cabe; f.treinos = f.treinos.concat(r.treinos.slice(0, cabe)); f.resto = f.resto.concat(r.resto); f.passo = 'revisao'; f.foto = f.foto || foto; window.scrollTo(0, 0); render();
 }
 const IA_ERRO = { teto_mes: 'A leitura por foto atingiu o limite deste mês. Ela volta no dia 1º. Colar o texto continua funcionando.', teto_dia: 'A leitura por foto atingiu o limite de hoje. Tente amanhã ou cole o texto.', limite_pessoa: 'Você já usou as leituras de hoje. Tente amanhã ou cole o texto.', desligado: 'A leitura por foto está desligada no momento. Você pode colar o texto.', foto_ruim: 'Não consegui usar essa imagem. Tente outra foto.', nao_e_ficha: 'Essa foto não parece uma ficha de treino. Tente outra ou cole o texto.' };
-async function ficFoto(file){
-  const f = UI.fic; const url = iaUrl(); if (!f || !url || !S.main.iaFoto || f.lendo) return;
-  if (navigator.onLine === false) { f.erro = 'Sem internet. A leitura por foto precisa de conexão. Colar o texto funciona sem internet.'; render(); return; }
-  f.lendo = true; f.erro = ''; render(); const ab = new AbortController(); const tm = setTimeout(() => ab.abort(), 60000); let r = null, erro = '';
+const FIC_MAX = 5; /* fotos por vez: o mesmo limite diário do servidor */
+async function ficLeFoto(file, url){
+  const ab = new AbortController(); const tm = setTimeout(() => ab.abort(), 60000);
   try {
     let im; try { im = await resizeImage(file, 1568); } catch(e){ throw { cod: 'foto_ruim' }; }
     let ap = ''; try { ap = localStorage.getItem('pt_ap') || ''; if (!/^[a-f0-9]{32}$/.test(ap)) { ap = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('pt_ap', ap); } } catch(e){}
     const resp = await fetch(url + '/ficha', { method: 'POST', credentials: 'omit', signal: ab.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aparelho: ap, imagem: im.data.split(',')[1] }) });
     const j = await resp.json().catch(() => null); if (!resp.ok || !j || j.erro) throw { cod: (j && j.erro) || 'falha' };
-    r = ficDeFoto(j); f.fotoSrc = im.data;
-  } catch(e){ erro = IA_ERRO[e && e.cod] || 'Não consegui ler a foto agora. Tente de novo daqui a pouco ou cole o texto.'; }
-  clearTimeout(tm); if (UI.fic !== f) return; f.lendo = false;
-  if (erro) { f.erro = erro; render(); return; } STATS.track('ficha_lida', { origem: 'foto' }); ficRecebe(r, true);
+    const r = ficDeFoto(j); if (!r.treinos.length) throw { cod: 'nao_e_ficha' }; return { r, src: im.data };
+  } catch(e){ return { cod: (e && e.cod) || 'falha' }; } finally { clearTimeout(tm); }
+}
+/* uma foto por vez, na ordem escolhida. Se uma falhar, as que deram certo continuam valendo */
+async function ficFoto(files){
+  const f = UI.fic; const url = iaUrl(); if (!f || !url || !S.main.iaFoto || f.lendo) return;
+  if (navigator.onLine === false) { f.erro = 'Sem internet. A leitura por foto precisa de conexão. Colar o texto funciona sem internet.'; render(); return; }
+  const ta = document.getElementById('fi-txt'); if (ta) f.txt = ta.value;
+  const l = files.slice(0, FIC_MAX); const j = { treinos: [], resto: [] }; const ruins = []; let ok = 0; f.erro = ''; f.fotos = f.fotos || [];
+  for (let i = 0; i < l.length; i++) {
+    f.lendo = l.length > 1 ? `Lendo foto ${i + 1} de ${l.length}…` : 'Lendo a ficha…'; render();
+    const x = await ficLeFoto(l[i], url); if (UI.fic !== f) return;
+    if (x.r) { ok++; j.treinos.push(...x.r.treinos); j.resto.push(...x.r.resto); f.fotos.push(x.src); }
+    else { ruins.push([i + 1, x.cod]); if (/^(teto_mes|teto_dia|limite_pessoa|desligado)$/.test(x.cod)) { for (let k = i + 1; k < l.length; k++) ruins.push([k + 1, x.cod]); break; } }
+  }
+  f.lendo = false; const msg = c => IA_ERRO[c] || 'Não consegui ler a foto agora. Tente de novo daqui a pouco ou cole o texto.';
+  const av = []; if (ruins.length) av.push(ok ? `${ruins.length === 1 ? 'A foto ' + ruins[0][0] + ' não foi lida' : 'As fotos ' + ruins.map(x => x[0]).join(', ') + ' não foram lidas'}. ${msg(ruins[0][1])}` : msg(ruins[0][1])); if (files.length > l.length) av.push(`Dá para enviar até ${FIC_MAX} fotos por vez. As outras ficaram de fora.`);
+  if (!ok) { f.erro = av.join(' '); render(); return; }
+  STATS.track('ficha_lida', { origem: 'foto' }); ficRecebe(j, true); if (av.length) { f.erro = av.join(' '); render(); }
 }
 function renderFicha(){
   const f = UI.fic; const head = `<div class="row" style="gap:4px"><button class="link" style="color:var(--ink);text-decoration:none;padding:0;min-width:44px" aria-label="Fechar" data-a="fi-close">${svg('x')}</button><h1>Importar ficha</h1></div>`;
@@ -2020,10 +2034,10 @@ function renderFicha(){
   if (f.passo === 'entrada') {
     const ia = iaUrl(); const ok = !!S.main.iaFoto;
     return `${head}<p class="small muted">Traga a ficha que você já segue. Você confere tudo antes de salvar.</p>${erro}
-      ${ia ? `<div class="card"><span style="font-weight:600">Por foto</span><p class="small muted">Fotografe a ficha inteira, reta e com boa luz.</p>
+      ${ia ? `<div class="card"><span style="font-weight:600">Por foto</span><p class="small muted">Fotografe a ficha inteira, reta e com boa luz. Se ela tem várias páginas, escolha até 5 fotos, na ordem dos treinos.</p>
         <button class="gchk" data-a="fi-ok" aria-pressed="${ok}"><i></i><span class="small">Autorizo enviar a foto pela internet para um serviço de inteligência artificial, a Anthropic, só para ler esta ficha. O StillOn não guarda a foto.</span></button>
         <p class="small muted">Antes de fotografar, cubra nome, exames e outros dados pessoais.</p>
-        ${f.lendo ? '<button class="btn" disabled>Lendo a ficha…</button>' : ok ? `<label class="btn" style="display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer">Escolher ou tirar foto<input type="file" accept="image/*" data-fic="1" aria-label="Escolher ou tirar foto da ficha" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : '<button class="btn" data-a="fi-falta">Escolher ou tirar foto</button>'}
+        ${f.lendo ? `<button class="btn" disabled>${f.lendo}</button>` : ok ? `<label class="btn" style="display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer">Escolher ou tirar fotos<input type="file" accept="image/*" multiple data-fic="1" aria-label="Escolher ou tirar foto da ficha" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : '<button class="btn" data-a="fi-falta">Escolher ou tirar fotos</button>'}
         ${f.avisoOk && !ok ? '<p class="small" role="alert" style="color:var(--warn)">Para enviar a foto, toque primeiro no quadradinho da autorização, acima.</p>' : ''}</div>` : ''}
       <div class="card"><label class="f" for="fi-txt" style="font-weight:600">Por texto</label><p class="small muted">Cole do WhatsApp ou digite, com um exercício por linha. A leitura é feita no seu celular e funciona sem internet.</p>
         <textarea class="in" id="fi-txt" rows="9" maxlength="20000" placeholder="Treino A - Pernas&#10;Leg press 4x12&#10;Cadeira extensora 3x10-12&#10;&#10;Treino B - Costas&#10;Puxada frente 4x10">${esc(f.txt)}</textarea>
@@ -2042,12 +2056,12 @@ function renderFicha(){
       ${it.id ? `<button class="link" style="align-self:flex-start;padding:0;min-height:36px;font-size:13px" data-a="fi-busca" ${v}>Trocar exercício</button>` : ''}</div>`; };
   const old = S.main.custom && (S.main.custom.treinos || []).length;
   return `${head}${erro}<p class="small muted">${all.length} ${all.length === 1 ? 'exercício' : 'exercícios'} em ${f.treinos.length} ${f.treinos.length === 1 ? 'treino' : 'treinos'}. Compare com a sua ficha antes de salvar.</p>
-    ${f.fotoSrc ? `<details class="card"><summary style="cursor:pointer;font-weight:600;min-height:36px">Ver a foto</summary><img src="${f.fotoSrc}" alt="Foto da sua ficha" style="width:100%;border-radius:8px;margin-top:8px"></details>` : ''}
+    ${f.fotos && f.fotos.length ? `<details class="card"><summary style="cursor:pointer;font-weight:600;min-height:36px">${f.fotos.length > 1 ? 'Ver as fotos' : 'Ver a foto'}</summary>${f.fotos.map((x, i) => `<img src="${x}" alt="Foto ${i + 1} da sua ficha" style="width:100%;border-radius:8px;margin-top:8px">`).join('')}</details>` : ''}
     ${pend ? `<div class="banner warn"><p class="small"><strong>${pend} ${pend === 1 ? 'exercício precisa' : 'exercícios precisam'} da sua confirmação.</strong> ${pend === 1 ? 'Está marcado' : 'Estão marcados'} com uma linha ao lado.</p></div>` : ''}
     ${f.treinos.length === 1 && all.length > 10 ? '<p class="small muted">Tudo entrou em um treino só. Se a ficha tem mais de um, volte e escreva "Treino A", "Treino B" antes de cada parte.</p>' : ''}
     ${f.sobrou ? `<p class="small" style="color:var(--warn)">O app aceita até 7 treinos. ${f.sobrou} ${f.sobrou === 1 ? 'ficou' : 'ficaram'} de fora.</p>` : ''}
     ${f.treinos.map((t, ti) => `<div class="card"><label class="f">Nome do treino ${TK[ti]}<input class="in" data-ficn="${ti}" maxlength="32" placeholder="Ex.: Pernas" value="${esc(t.nome)}"></label><div class="list">${t.itens.map((it, i) => row(it, ti, i)).join('')}</div></div>`).join('')}
-    ${f.resto.length ? `<div class="card"><span style="font-weight:600">Não entrou no treino</span><span class="small muted">Se algo daqui for exercício, volte e corrija o texto, ou adicione depois em Editar meu treino.</span><ul class="small muted" style="margin:0;padding-left:20px">${f.resto.map(x => `<li style="overflow-wrap:anywhere">${esc(x)}</li>`).join('')}</ul></div>` : ''}
+    ${f.resto.length ? `<div class="card"><span style="font-weight:600">Observações gerais da ficha</span><span class="small muted">Vão aparecer junto do seu treino. Remova o que não interessa. Se algo daqui for exercício, corrija o texto ou adicione depois em Editar meu treino.</span><div class="list small">${f.resto.map((x, i) => `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(x)}</span><button class="link" style="padding:0;min-height:36px;flex:none;color:var(--muted)" data-a="fi-nota" data-i="${i}" aria-label="Remover observação: ${esc(x)}">Remover</button></div>`).join('')}</div></div>` : ''}
     ${falta ? `<p class="small muted">${falta} ${falta === 1 ? 'exercício usa' : 'exercícios usam'} aparelho que você não marcou em ${esc(envNome(place))}. No treino, o app sugere uma troca. A ficha não muda.</p>` : ''}
     ${old ? '<p class="small muted">Sua ficha atual fica guardada. Você pode voltar a ela na aba Plano.</p>' : ''}
     <div class="stack" style="gap:8px"><button class="btn" data-a="fi-save" ${pend || !all.length ? 'disabled' : ''}>Salvar e usar esta ficha</button>${pend ? '<p class="small muted" style="text-align:center">Confirme os exercícios marcados para salvar.</p>' : ''}
@@ -2066,6 +2080,7 @@ function ficLista(){
 function ficClick(a, el){
   const f = UI.fic; const ta = document.getElementById('fi-txt'); if (ta) f.txt = ta.value; const val = el.dataset.val; const t = f.treinos[Number(el.dataset.t)]; const it = t && t.itens[Number(el.dataset.i)];
   if (a === 'fi-close') { UI.fic = null; UI.view = 'plano'; window.scrollTo(0, 0); render(); return; }
+  if (a === 'fi-nota') { f.resto.splice(Number(el.dataset.i), 1); render(); return; }
   if (a === 'fi-falta') { f.avisoOk = true; render(); return; }
   if (a === 'fi-ok') { if (S.main.iaFoto) delete S.main.iaFoto; else S.main.iaFoto = { em: new Date().toISOString(), v: 1 }; saveMain(); render(); return; }
   if (a === 'fi-ler') { if (!f.txt.trim()) { f.erro = 'Cole ou digite a sua ficha primeiro.'; render(); return; } if (!f.foto) { f.treinos = []; f.resto = []; f.sobrou = 0; } STATS.track('ficha_lida', { origem: 'texto' }); ficRecebe(ficLer(f.txt), false); return; }
@@ -2073,11 +2088,11 @@ function ficClick(a, el){
   if (a === 'fi-fecha') { UI.modal = null; renderLayer(); return; }
   if (a === 'fi-busca') { ficBusca(Number(el.dataset.t), Number(el.dataset.i)); return; }
   if (a === 'fi-id' && it && EX[val]) { it.id = val; it.certo = true; UI.modal = null; render(); return; }
-  if (a === 'fi-del' && it) { t.itens.splice(Number(el.dataset.i), 1); if (!t.itens.length) f.treinos.splice(Number(el.dataset.t), 1); if (!f.treinos.length) { f.passo = 'entrada'; f.foto = false; f.fotoSrc = null; } render(); return; }
+  if (a === 'fi-del' && it) { t.itens.splice(Number(el.dataset.i), 1); if (!t.itens.length) f.treinos.splice(Number(el.dataset.t), 1); if (!f.treinos.length) { f.passo = 'entrada'; f.foto = false; f.fotos = []; } render(); return; }
   if (a === 'fi-sets' && it) { it.sets = it.sets == null ? 3 : Math.max(1, Math.min(10, it.sets + Number(el.dataset.d))); it.serieDif = !!(it.serie && it.serie.length !== it.sets); render(); return; }
   if (a === 'fi-save') { if (f.treinos.flatMap(x => x.itens).some(ficPend)) return;
     if (S.main.custom && (S.main.custom.treinos || []).length) { S.main.customAnt = S.main.custom; }
-    S.main.custom = { ativo: true, foco: (S.main.custom && S.main.custom.foco) || cbNew().foco, origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.map((x, i) => ({ k: TK[i], nome: x.nome.trim(), ex: x.itens.map(e => ficDados({ id: e.id, sets: e.sets }, e)) })), desde: today() };
+    S.main.custom = { ativo: true, foco: (S.main.custom && S.main.custom.foco) || cbNew().foco, origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.map((x, i) => ({ k: TK[i], nome: x.nome.trim(), ex: x.itens.map(e => ficDados({ id: e.id, sets: e.sets }, e)) })), notas: f.resto.slice(0, 20).map(x => String(x).slice(0, 160)), desde: today() };
     STATS.track('ficha_importada', { origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.length }); saveMain(); UI.fic = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Ficha salva. O app já usa o seu treino.'); return; }
 }
 /* copia só o que a ficha define: repetições, tempo e observação */
@@ -2706,16 +2721,18 @@ function escolhas(w){
   return `<div class="stack" style="gap:8px"><span class="small" style="font-weight:600">Onde você vai treinar hoje?</span><div class="row" style="flex-wrap:wrap;gap:6px">${l.map(e => `<button class="opt c" style="${c}" data-a="place" data-val="${esc(e.id)}" aria-pressed="${e.id === cur}">${esc(e.nome || ENV_TIPOS[e.tipo])}</button>`).join('')}<button class="link" style="min-height:44px;padding:0 8px" data-a="env-add">+ Local</button></div></div>
     <div class="stack" style="gap:8px"><span class="small" style="font-weight:600">Quanto tempo você tem hoje?</span><div class="grid3" style="gap:6px">${tempo}${w.custom ? `<button class="opt c" style="padding:0" data-a="minutes" data-val="0" aria-pressed="${!m}">Completo</button>` : ''}</div></div>`;
 }
+function notasCard(){ const c = S.main.custom; const n = c && c.ativo && Array.isArray(c.notas) ? c.notas : []; return n.length ? `<div class="card"><span style="font-weight:600">Observações da sua ficha</span><ul class="small" style="margin:0;padding-left:20px">${n.map(x => `<li style="overflow-wrap:anywhere">${esc(x)}</li>`).join('')}</ul></div>` : ''; }
 function renderRevisao(){
   const w = treinoHoje(); UI.hojeW = w; const done = S.sessions.some(x => x.date === today()); const mus = Math.max(1, w.est - w.warm - w.cardio);
   const pb = pickBox(w);
-  const ex = w.items.map((it, xi) => `<div><span>${esc(EX[it.id].name)}${it.prio?' <span class="chip a">Prioridade</span>':''}<br><span class="muted" style="font-size:12px">${esc((MUSC[it.id]||[[]])[0].join(', '))}${it.kg != null ? ' · ' + fmtNum(it.kg) + ' kg' : ''}${it.tech&&it.tech!=='ultima'?' · '+esc(TECH[it.tech].name):''}</span></span><span class="stack" style="gap:0;align-items:flex-end;flex:none"><span class="muted num small" style="white-space:nowrap;text-align:right">${it.sets}× ${repsLabel(it)}${it.warm?' · +1 aquec.':''}</span><button class="link" style="padding:0;min-height:36px;font-size:13px" data-a="plan-swap" data-val="${xi}" aria-label="Trocar ${esc(EX[it.id].name)}">Trocar</button></span></div>`).join('');
+  const ex = w.items.map((it, xi) => `<div><span>${esc(EX[it.id].name)}${it.prio?' <span class="chip a">Prioridade</span>':''}<br><span class="muted" style="font-size:12px">${esc((MUSC[it.id]||[[]])[0].join(', '))}${it.kg != null ? ' · ' + fmtNum(it.kg) + ' kg' : ''}${it.tech&&it.tech!=='ultima'?' · '+esc(TECH[it.tech].name):''}</span>${it.fic && it.fic.obs ? `<br><span style="font-size:12px;overflow-wrap:anywhere">Na sua ficha: ${esc(it.fic.obs)}</span>` : ''}</span><span class="stack" style="gap:0;align-items:flex-end;flex:none"><span class="muted num small" style="white-space:nowrap;text-align:right">${it.sets}× ${repsLabel(it)}${it.warm?' · +1 aquec.':''}</span><button class="link" style="padding:0;min-height:36px;font-size:13px" data-a="plan-swap" data-val="${xi}" aria-label="Trocar ${esc(EX[it.id].name)}">Trocar</button></span></div>`).join('');
   return `<div class="row" style="gap:4px"><button class="link" style="color:var(--ink);text-decoration:none;padding:0;min-width:44px" aria-label="Voltar" data-a="tab" data-v="hoje">${svg('x')}</button><span class="small muted">${esc(envNome(w.place))} · cerca de ${w.est} min</span></div>
     <h1>${esc(w.title)}</h1>
     ${adaptBox(w)}
     <div class="card"><div class="tbar" role="img" aria-label="Divisão do tempo: ${w.warm} min de aquecimento, ${mus} de musculação${w.cardio ? ', ' + w.cardio + ' de cardio' : ''}"><i style="flex:${w.warm};background:var(--field)"></i><i style="flex:${mus};background:var(--accent-soft)"></i>${w.cardio ? `<i style="flex:${w.cardio};background:var(--volt)"></i>` : ''}</div>
       <span class="small muted num">${w.warm} min de aquecimento · ${mus} de musculação${w.circuit ? ' em circuito' : w.superset ? ' em supersérie' : ''}${w.cardio ? ' · ' + w.cardio + ' de cardio' : ''}</span></div>
     ${w.items.length ? `<div class="card" style="padding:4px 16px"><div class="list small">${ex}</div></div>` : `<div class="card"><p>Nenhum exercício do treino cabe neste local. Escolha outro local ou confira os aparelhos dele.</p><button class="btn ghost sm" data-a="env-open" data-val="${esc(w.place)}">Ver aparelhos deste local</button></div>`}
+    ${notasCard()}
     ${pb ? `<details class="card" ${UI.adjOpen ? 'open' : ''} data-adj="1"><summary style="cursor:pointer;font-weight:600;min-height:32px">Mudar o treino ou a ordem</summary><div class="stack" style="gap:12px;margin-top:8px">${pb}</div></details>` : ''}
     <button class="btn" style="position:sticky;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:2;box-shadow:0 0 0 6px var(--bg)" data-a="start" ${w.items.length ? '' : 'disabled'}>${done ? 'Começar outro treino' : 'Começar treino'}</button>
     <p class="small muted">As sugestões são automáticas e não substituem a avaliação de um profissional de educação física.</p>`;
@@ -4102,7 +4119,7 @@ document.addEventListener('click', async ev => {
     if (a === 'cb-tog') { const k = t.ex.findIndex(e => e.id === val); if (k >= 0) t.ex.splice(k, 1); else t.ex.push({ id: val, sets: 3 }); render(); return; }
     if (a === 'cb-save') { const ok = cb.treinos.filter(x => x.ex.length); if (!ok.length) { toast('Adicione pelo menos um exercício.'); return; } STATS.track('treino_montado', { treinos: ok.length, foco: (cb.foco || []).join(',') });
       const vaz = cb.treinos.length - ok.length; cb.treinos = ok; cb.treinos.forEach((x, i) => { x.k = TK[i]; });
-      S.main.custom = { ativo: true, foco: cb.foco, treinos: cb.treinos.map(x => ({ k: x.k, nome: x.nome, ex: x.ex.map(e => ficDados({ id: e.id, sets: e.sets || 3 }, e)) })), desde: today() };
+      S.main.custom = { ativo: true, foco: cb.foco, notas: (S.main.custom && S.main.custom.notas) || [], treinos: cb.treinos.map(x => ({ k: x.k, nome: x.nome, ex: x.ex.map(e => ficDados({ id: e.id, sets: e.sets || 3 }, e)) })), desde: today() };
       saveMain(); UI.cb = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Treino salvo. A partir de agora, o app usa o seu treino.' + (vaz ? ' Treinos vazios foram removidos.' : '')); return; }
     if (a === 'cb-auto') { if (S.main.custom) S.main.custom.ativo = false; saveMain(); UI.cb = null; UI.view = 'plano'; render(); toast('Voltou ao treino montado pelo app. O seu fica guardado.'); return; }
   }
@@ -4230,7 +4247,7 @@ document.addEventListener('click', async ev => {
 });
 document.addEventListener('input', ev => { if (ev.target && ev.target.id === 'fi-q') { UI.ficQ = ev.target.value; const l = document.getElementById('fi-l'); if (l) l.innerHTML = ficLista(); return; } if (ev.target && ev.target.dataset && ev.target.dataset.mi != null) { mdLive(); return; } if (ev.target && ev.target.id === 'lib-q') { UI.libQ = ev.target.value; const l = document.getElementById('lib-list'); if (l) l.innerHTML = libListHtml(); } });
 document.addEventListener('change', async ev => {
-  if (ev.target && ev.target.dataset && ev.target.dataset.fic && ev.target.files && ev.target.files[0]) { const f = ev.target.files[0]; ev.target.value = ''; ficFoto(f); return; }
+  if (ev.target && ev.target.dataset && ev.target.dataset.fic && ev.target.files && ev.target.files[0]) { const l = Array.from(ev.target.files); ev.target.value = ''; ficFoto(l); return; }
   if (ev.target && ev.target.dataset && ev.target.dataset.ficn != null && UI.fic) { UI.fic.treinos[Number(ev.target.dataset.ficn)].nome = ev.target.value; return; }
   if (ev.target && ev.target.dataset && ev.target.dataset.ficr && UI.fic) { const [t, i] = ev.target.dataset.ficr.split('-').map(Number); const it = UI.fic.treinos[t].itens[i]; const v = ev.target.value.trim(); ['reps','serie','seg','repsRuim','serieDif'].forEach(k => delete it[k]); if (v) { const m = new RegExp('^(' + FIC_NUM + ')\\s*(s|seg|segundos?|min|minutos?)?$', 'i').exec(v); const x = m ? ficReps(m[1], m[2]) : { ruim: true }; if (x.ruim) it.repsRuim = true; else Object.assign(it, x); if (it.serie && it.sets && it.serie.length !== it.sets) it.serieDif = true; } setTimeout(() => { if (UI.fic) render(); }, 300); return; }
   if (ev.target && ev.target.dataset && ev.target.dataset.bk && ev.target.files && ev.target.files[0]) {
