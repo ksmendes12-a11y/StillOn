@@ -2023,7 +2023,8 @@ function renderFicha(){
       ${ia ? `<div class="card"><span style="font-weight:600">Por foto</span><p class="small muted">Fotografe a ficha inteira, reta e com boa luz.</p>
         <button class="gchk" data-a="fi-ok" aria-pressed="${ok}"><i></i><span class="small">Autorizo enviar a foto pela internet para um serviço de inteligência artificial, a Anthropic, só para ler esta ficha. O StillOn não guarda a foto.</span></button>
         <p class="small muted">Antes de fotografar, cubra nome, exames e outros dados pessoais.</p>
-        <label class="btn" style="display:flex;align-items:center;justify-content:center;cursor:pointer;${ok && !f.lendo ? '' : 'opacity:.5;pointer-events:none'}" aria-disabled="${!ok || !!f.lendo}">${f.lendo ? 'Lendo a ficha…' : 'Escolher ou tirar foto'}<input type="file" accept="image/*" data-fic="1" ${ok && !f.lendo ? '' : 'disabled'} hidden></label></div>` : ''}
+        ${f.lendo ? '<button class="btn" disabled>Lendo a ficha…</button>' : ok ? `<label class="btn" style="display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer">Escolher ou tirar foto<input type="file" accept="image/*" data-fic="1" aria-label="Escolher ou tirar foto da ficha" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>` : '<button class="btn" data-a="fi-falta">Escolher ou tirar foto</button>'}
+        ${f.avisoOk && !ok ? '<p class="small" role="alert" style="color:var(--warn)">Para enviar a foto, toque primeiro no quadradinho da autorização, acima.</p>' : ''}</div>` : ''}
       <div class="card"><label class="f" for="fi-txt" style="font-weight:600">Por texto</label><p class="small muted">Cole do WhatsApp ou digite, com um exercício por linha. A leitura é feita no seu celular e funciona sem internet.</p>
         <textarea class="in" id="fi-txt" rows="9" maxlength="20000" placeholder="Treino A - Pernas&#10;Leg press 4x12&#10;Cadeira extensora 3x10-12&#10;&#10;Treino B - Costas&#10;Puxada frente 4x10">${esc(f.txt)}</textarea>
         <button class="btn ${ia ? 'ghost' : ''}" data-a="fi-ler">Ler o texto</button></div>`;
@@ -2065,6 +2066,7 @@ function ficLista(){
 function ficClick(a, el){
   const f = UI.fic; const ta = document.getElementById('fi-txt'); if (ta) f.txt = ta.value; const val = el.dataset.val; const t = f.treinos[Number(el.dataset.t)]; const it = t && t.itens[Number(el.dataset.i)];
   if (a === 'fi-close') { UI.fic = null; UI.view = 'plano'; window.scrollTo(0, 0); render(); return; }
+  if (a === 'fi-falta') { f.avisoOk = true; render(); return; }
   if (a === 'fi-ok') { if (S.main.iaFoto) delete S.main.iaFoto; else S.main.iaFoto = { em: new Date().toISOString(), v: 1 }; saveMain(); render(); return; }
   if (a === 'fi-ler') { if (!f.txt.trim()) { f.erro = 'Cole ou digite a sua ficha primeiro.'; render(); return; } if (!f.foto) { f.treinos = []; f.resto = []; f.sobrou = 0; } STATS.track('ficha_lida', { origem: 'texto' }); ficRecebe(ficLer(f.txt), false); return; }
   if (a === 'fi-volta') { f.passo = 'entrada'; if (f.foto) f.txt = ''; window.scrollTo(0, 0); render(); return; }
