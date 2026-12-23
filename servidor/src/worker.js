@@ -78,6 +78,8 @@ Regras:
 - Se a linha tiver séries de aquecimento e séries de treino, como "2x20 (aquecimento) + 5x8", ponha em "series" e "repeticoes" só as de treino e copie a linha inteira em "texto".
 - "obs": carga, descanso, cadência ou método escritos nessa linha. Vazio se não houver.
 - "duvida": true quando a letra, um corte ou o reflexo deixam o nome ou um número incerto.
+- Subtítulos dentro de "treino conclusivo", como "1 Panturrilha - 2x na semana" e "2 Abdômen - 2x na semana", não são treinos novos: fique com um item só chamado "Treino conclusivo".
+- Se a imagem começar no meio de um treino, sem o título dele, use nome vazio para essa parte.
 - Exercícios que a ficha traz à parte ("treino conclusivo", "extras") vão em um item próprio de "treinos", com esse nome, e a frequência ("2x na semana") em "obs" de cada um.
 - Um item em "treinos" para cada divisão (A, B, segunda...). Se não houver divisão, use um só com nome vazio.
 - "resto": outras linhas sobre o treino que não são exercícios. Não transcreva nome de pessoas, telefone, documento, peso, medidas, doenças nem outros dados pessoais.

@@ -2063,18 +2063,45 @@ function ficLer(txt){
   out.treinos = out.treinos.filter(x => x.itens.length); return out;
 }
 const ficFreq = (it, fr) => { if (fr && !it.freq) it.freq = fr; return it; };
+/* "Panturrilha 2x na semana" ou "Abdômen" com um ou dois exercícios, ao lado de treinos completos, não é um treino do dia: vai para os extras e a pessoa escolhe onde entra */
+const FIC_PEQ = new Set('panturrilha gemeos soleo abdominal abdomen core lombar antebraco cardio obliquo prancha'.split(' '));
+function ficExtras(o){
+  const cheios = o.treinos.filter(t => !t.extra && t.itens.length >= 3).length;
+  o.treinos.forEach(t => { const w = ficToks(String(t.nome || '').replace(FIC_FREQ, '')).filter(x => !/^\d+$|^treino$/.test(x)); if (!t.extra && cheios >= 1 && t.itens.length <= 2 && (t.freqNome || t.itens.every(i => i.freq) || (cheios >= 2 && w.length && w.every(x => FIC_PEQ.has(x))))) t.extra = true; if (t.extra && t.freqNome) t.itens.forEach(i => ficFreq(i, t.freqNome)); });
+  return o;
+}
+/* "5 Treino - Posterior" → "Posterior"; "Treino A" e "2 Treino" ficam sem nome, porque a letra já aparece */
+const ficNome = n => { const x = ficPonta(String(n || '').replace(/[\u20e3\ufe0f]/g, '').replace(/^\W*(?:\d\s*[ºª°.)\-–]?\s*)?(?:treino|ficha|dia)\b\s*(?:[A-Ga-g1-7](?![a-zà-ú0-9]))?\s*[-–—:]?\s*(?:de\s+)?/i, '').replace(/^[A-G]\s*[-–—:).]\s*/, '')); return FIC_EXTRA.test(n) ? ficPonta(n) : x; };
+/* anotações da foto: mesmas regras do texto (sem dados pessoais nem títulos soltos; cardio identificado) */
+function ficNotas(l){
+  const out = []; let car = false; l.map(x => x.replace(/[*_]/g, '').replace(/^[^\p{L}\d]+/u, '').trim()).filter(Boolean).forEach(x => {
+    if (/^c[áa]rdio\s*:?$/i.test(x)) { car = true; return; }
+    if (FIC_PESSOAL.test(x) || (/\b(treino|ficha)\b/i.test(x) && /\d{1,2}\/\d{1,2}(\/\d{2,4})?/.test(x))) return;
+    if (/^(conclus[õo]es|observa[çc][õo]es|treino conclusivo|minha ficha|ficha de treino)\s*:?$/i.test(x)) { car = false; return; }
+    if (/^c[áa]rdio\b/i.test(x)) { out.push('Cardio: ' + ficPonta(x.replace(/^c[áa]rdio\b/i, ''))); car = false; return; }
+    if (car && /\d\s*(min|x|vezes)/i.test(x)) { const k = out.findIndex(y => /^cardio:/i.test(y)); if (k >= 0) out[k] += ' ' + x; else out.push('Cardio: ' + x); return; }
+    car = false; out.push(x); });
+  return out;
+}
+/* a foto seguinte pode começar no meio de um treino, ou repetir o fim da anterior: continua o mesmo treino, sem duplicar */
+function ficJunta(a, b){
+  const u = a.treinos[a.treinos.length - 1], p = b.treinos[0]; const k = i => fNorm(i.texto);
+  if (u && p && (!p.titulo || p.titulo === u.titulo)) { const tem = new Set(u.itens.map(k)); u.itens.push(...p.itens.filter(i => !tem.has(k(i)))); a.treinos.push(...b.treinos.slice(1)); }
+  else a.treinos.push(...b.treinos);
+  const rs = new Set(a.resto.map(fNorm)); a.resto.push(...b.resto.filter(x => !rs.has(fNorm(x)))); return ficExtras(a);
+}
 /* resposta do servidor (foto) → o mesmo formato da leitura por texto. Nada do que veio de fora entra sem passar por aqui */
 function ficDeFoto(j){
-  const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : ''; const out = { treinos: [], resto: (Array.isArray(j && j.resto) ? j.resto : []).slice(0, 40).map(x => s(x, 160)).filter(Boolean) };
+  const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : ''; const out = { treinos: [], resto: (Array.isArray(j && j.resto) ? j.resto : []).slice(0, 40).map(x => s(x, 160)).filter(Boolean) }; out.resto = ficNotas(out.resto);
   (Array.isArray(j && j.treinos) ? j.treinos : []).slice(0, 7).forEach(t => { const itens = (Array.isArray(t && t.itens) ? t.itens : []).slice(0, 30).filter(x => x && s(x.nome, 80).trim()).map(x => {
       const n = Number.isInteger(x.series) ? x.series : null; const r = s(x.repeticoes, 40).trim(); let sp = { sets: n };
       if (r) { if (/falha|m[áa]x/i.test(r)) sp.falha = true; else { const m = new RegExp('^\\s*(' + FIC_NUM + ')\\s*(s|seg|segundos?|min|minutos?|"|\'\')?', 'i').exec(r); if (m) Object.assign(sp, ficReps(m[1], m[2])); else sp.ruim = true; } }
       /* conferência local: se a linha copiada traz aquecimento, vale a leitura do app */
       const loc = ficSpec(ficLimpa(s(x.texto, 160))); if (loc && loc.aq) sp = loc;
-      const it = ficItem(s(x.nome, 80).trim(), sp, s(x.texto, 160) || s(x.nome, 80), s(x.obs, 120)); if (x.duvida) { it.ilegivel = true; it.certo = false; if (it.id) { it.op = [it.id]; it.id = null; } } return it; });
+      const it = ficItem(s(x.nome, 80).trim(), sp, s(x.texto, 160) || s(x.nome, 80), s(x.obs, 120)); if (it.aq) it.obs = it.obs.split(/\s*[;·]\s*|,\s*(?=\p{L}[^,]*aquec)/u).filter(y => !/aquec|warm ?up/i.test(y) && fNorm(y) !== fNorm(it.aq.nota || '')).join(' · '); if (x.duvida) { it.ilegivel = true; it.certo = false; if (it.id) { it.op = [it.id]; it.id = null; } } return it; });
     itens.forEach(it => { const m = FIC_FREQ.exec(it.obs); if (m) ficFreq(it, m[0]); });
-    if (itens.length) out.treinos.push({ nome: s(t.nome, 40).trim(), itens, extra: FIC_EXTRA.test(s(t.nome, 60)) }); });
-  return out;
+    if (itens.length) out.treinos.push({ nome: ficNome(s(t.nome, 60)).slice(0, 40), titulo: fNorm(s(t.nome, 60)), itens, extra: FIC_EXTRA.test(s(t.nome, 60)), freqNome: (FIC_FREQ.exec(s(t.nome, 60)) || [''])[0] }); });
+  return ficExtras(out);
 }
 const ficPend = it => (it.extra && !(it.em || []).length) || !it.id || it.sets == null || !!it.repsRuim || !!it.serieDif;
 const ficRepsTxt = it => it.seg ? it.seg + ' s' : it.serie ? it.serie.join('/') : it.reps ? (it.reps[0] === it.reps[1] ? String(it.reps[0]) : it.reps[0] + '-' + it.reps[1]) : '';
@@ -2108,7 +2135,7 @@ async function ficFoto(files){
   for (let i = 0; i < l.length; i++) {
     f.lendo = l.length > 1 ? `Lendo foto ${i + 1} de ${l.length}…` : 'Lendo a ficha…'; render();
     const x = await ficLeFoto(l[i], url); if (UI.fic !== f) return;
-    if (x.r) { ok++; j.treinos.push(...x.r.treinos); j.resto.push(...x.r.resto); f.fotos.push(x.src); }
+    if (x.r) { ok++; ficJunta(j, x.r); f.fotos.push(x.src); }
     else { ruins.push([i + 1, x.cod]); if (/^(teto_mes|teto_dia|limite_pessoa|desligado)$/.test(x.cod)) { for (let k = i + 1; k < l.length; k++) ruins.push([k + 1, x.cod]); break; } }
   }
   f.lendo = false; const msg = c => IA_ERRO[c] || 'Não consegui ler a foto agora. Tente de novo daqui a pouco ou cole o texto.';
@@ -3891,7 +3918,7 @@ function renderPlanoMeu(x){
       <p class="small" ${ds < n && n > 1 ? 'style="color:var(--warn)"' : ''}>${ritmo}</p>${alt ? '<p class="small muted">Parte desses dias é de cardio, como está nas suas preferências.</p>' : ''}</div>
     <div class="card"><span style="font-weight:600">Seus treinos</span>
       ${n > 1 ? `<div class="row" style="flex-wrap:wrap;gap:6px">${rot.map((r, i) => `<button class="opt c" style="min-height:44px;min-width:44px;padding:4px 12px" data-a="pvd" data-val="${i}" aria-pressed="${i === di}" aria-label="Treino ${esc(r.k)}">${esc(r.k)}</button>`).join('')}</div>` : ''}
-      <div class="stack" style="gap:2px"><span style="font-weight:600">${esc(w.title)}</span><span class="small muted">${w.items.length} exercícios · ${tot} séries · cerca de ${w.est} min${w.cardio ? ', com ' + w.cardio + ' min de cardio no fim' : ''}</span></div>
+      <div class="stack" style="gap:2px"><span style="font-weight:600">${esc(w.title)}</span><span class="small muted">${w.items.length} ${w.items.length === 1 ? 'exercício' : 'exercícios'} · ${tot} séries · cerca de ${w.est} min${w.cardio ? ', com ' + w.cardio + ' min de cardio no fim' : ''}</span></div>
       <div class="list small">${w.items.map(it => { const aq = it.fic && it.fic.aq; const ob = [it.orig && EX[it.orig] ? 'No lugar de ' + EX[it.orig].name + ', que não há neste local' : '', aq ? `Aquecimento: ${aq.sets}x${aq.reps}${aq.nota ? ', ' + aq.nota : ''}` : '', it.fic && it.fic.obs].filter(Boolean); return `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(EX[it.id].name)}${ob.length ? `<br><span class="muted" style="font-size:12px">${ob.map(esc).join('<br>')}</span>` : ''}</span><span class="num muted" style="white-space:nowrap;text-align:right">${it.sets}× ${repsLabel(it)}</span></div>`; }).join('')}</div>
       ${w.sem && w.sem.length ? `<p class="small muted">Sem opção em ${esc(envNome(w.place))}: ${esc(w.sem.map(id => EX[id].name).join(', '))}.</p>` : ''}
       <button class="btn sm" data-a="montar">Editar meu treino</button><button class="btn ghost sm" data-a="ficha">Importar outra ficha</button>${S.main.customAnt ? `<button class="link" style="align-self:center;min-height:40px" data-a="ficha-ant">Voltar à ficha anterior</button>` : ''}</div>
