@@ -156,7 +156,7 @@ export default {
     try {
       const x = await fetch('https://api.anthropic.com/v1/messages', { method: 'POST', signal: AbortSignal.timeout(50000), headers: { 'Content-Type': 'application/json', 'x-api-key': env.CHAVE_IA, 'anthropic-version': '2023-06-01' },
         body: JSON.stringify({ model: env.MODELO, max_tokens: T.saida, system: T.sistema, output_config: { format: { type: 'json_schema', schema: T.esquema } }, messages: [{ role: 'user', content: txt ? [{ type: 'text', text: 'Descrição da refeição:\n' + txt }] : [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: c.imagem } }, { type: 'text', text: T.pedido }] }] }) });
-      if (!x.ok) { console.error('ia', x.status); if (x.status >= 400 && x.status < 500) await cofre().acertar(r.id, 0); return resp({ erro: 'falha' }, 502); }  // recusado antes de processar não tem custo; erro 5xx continua contado
+      if (!x.ok) { console.error('ia', x.status); if (x.status >= 400 && x.status < 500) await cofre().acertar(r.id, 0); const semCredito = x.status === 402 || (x.status === 400 && /credit balance/i.test(await x.text().catch(() => ''))); return resp({ erro: semCredito ? 'desligado' : 'falha' }, semCredito ? 503 : 502); }  // recusado antes de processar não tem custo; erro 5xx continua contado
       j = await x.json();
     } catch (e) { console.error('ia', e && e.name); return resp({ erro: 'falha' }, 504); }  // sem resposta: a reserva continua contada
     const u = j.usage || {}; const ent = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) * 2 + (u.cache_read_input_tokens || 0);
