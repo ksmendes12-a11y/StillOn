@@ -2154,7 +2154,7 @@ function ficClick(a, el){
   if (a === 'fi-save') { if (f.treinos.flatMap(x => x.itens).some(ficPend)) return;
     if (S.main.custom && (S.main.custom.treinos || []).length) { S.main.customAnt = S.main.custom; }
     S.main.custom = { ativo: true, foco: (S.main.custom && S.main.custom.foco) || cbNew().foco, origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.filter(x => !x.extra).map((x, i) => ({ k: TK[i], nome: x.nome.trim(), ex: x.itens.concat(f.treinos.filter(y => y.extra).flatMap(y => y.itens.filter(z => z.em.includes(i)))).map(e => ficDados({ id: e.id, sets: e.sets }, e)) })), notas: f.resto.slice(0, 20).map(x => String(x).slice(0, 160)), desde: today() };
-    STATS.track('ficha_importada', { origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.length }); saveMain(); UI.fic = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Ficha salva. O app já usa o seu treino.'); return; }
+    STATS.track('ficha_importada', { origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.length }); saveMain(); UI.fic = null; UI.view = 'plano'; UI.pvDay = 0; window.scrollTo(0, 0); render(); toast('Ficha salva. Confira os seus dias de treino.'); return; }
 }
 /* copia só o que a ficha define: repetições, tempo e observação */
 function ficDados(o, e){ if (e.reps) o.reps = e.reps.slice(); if (e.serie) o.serie = e.serie.slice(); if (e.seg) o.seg = e.seg; if (e.aq) o.aq = Object.assign({}, e.aq); if (e.obs) o.obs = String(e.obs).slice(0, 120); return o; }
@@ -3809,6 +3809,7 @@ function renderPlano(){
   const lastCk = S.checkins.length ? S.checkins[S.checkins.length-1].date : null;
   const lastEv = S.evals.length ? S.evals[S.evals.length-1].date : null;
   const nxt = k => k <= today() ? 'agora' : fmtDate(k);
+  if (customOn()) return renderPlanoMeu({ ph, days, cells, legend, now, nxt, lastCk });
   const { t, pri } = weeklyTargets(ph);
   return `<div class="stack" style="gap:4px"><h1>Meu plano</h1>
     <p class="small muted">${esc(g.label)} · ${days} dias por semana · ${p.minutos || 45} min${prioNames.length ? ' · prioridades: ' + esc(prioNames.join(' e ')) : ''}</p></div>
@@ -3835,6 +3836,39 @@ function renderPlano(){
       <div><span>Peso (2 a 3 vezes por semana)</span><span>${(() => { const lw = allWeights().slice(-1)[0]; return lw ? (daysBetween(lw[0], today()) >= 3 ? 'agora' : 'último em ' + fmtDate(lw[0])) : 'agora'; })()}</span></div>
       <div><span>Cintura (a cada 2 semanas)</span><span>${(() => { const c = S.evals.concat(S.checkins).filter(x => evCint(x)).map(x => x.date).sort().pop(); return nxt(c ? addDays(c, 14) : today()); })()}</span></div>
       <div><span>Bioimpedância (a cada 4 a 8 semanas)</span><span>${(() => { const b = S.evals.filter(x => x.metodo === 'bio').map(x => x.date).sort().pop(); return nxt(b ? addDays(b, 35) : today()); })()}</span></div></div></div>`;
+}
+
+/* aba Plano de quem usa ficha própria: só o que vale para ela. As fases e divisões do plano automático não aparecem */
+function renderPlanoMeu(x){
+  const p = P(); const c = S.main.custom; const rot = SPLITS.CUSTOM.rot; const n = rot.length; const ds = x.days; const alt = (p.cardioMode || 'separado') === 'alternado';
+  const di = Math.min(UI.pvDay || 0, n - 1); const w = buildWorkout(p.minutos || 45, mainEnv().id, { ph: x.ph, dayIdx: di, preview: true }); const tot = w.items.reduce((a, it) => a + it.sets, 0);
+  const ritmo = n === 1 ? `Você repete o mesmo treino ${ds} vezes por semana.` : ds === n ? `Com ${ds} dias, você completa a ficha toda semana.` : ds > n ? `Com ${ds} dias, você completa a ficha e recomeça na mesma semana.` : `Sua ficha tem ${n} treinos e você escolheu ${ds} ${ds === 1 ? 'dia' : 'dias'} de musculação. A ficha não fecha na semana: o treino seguinte fica para a próxima.`;
+  const cardioFicha = (c.notas || []).filter(t => /^cardio:/i.test(t)).map(t => t.replace(/^cardio:\s*/i, '')); const li = (a, b) => `<div style="flex-direction:column;align-items:flex-start;gap:2px"><span style="font-weight:600">${a}</span><span class="muted">${b}</span></div>`;
+  return `<div class="stack" style="gap:4px"><h1>Meu plano</h1><p class="small muted">Sua ficha · ${n} ${n === 1 ? 'treino' : 'treinos'} · ${ds} ${ds === 1 ? 'dia' : 'dias'} por semana</p></div>
+    <div class="card"><span style="font-weight:600">Em quais dias você treina?</span>
+      <div class="grid7">${DIAS.map((l, i) => `<button class="opt c" style="padding:0;min-height:44px" aria-label="${DIAS_N[i]}" data-a="pref" data-g="dia" data-val="${i}" aria-pressed="${(p.dias || []).includes(i)}">${l}</button>`).join('')}</div>
+      <p class="small" ${ds < n && n > 1 ? 'style="color:var(--warn)"' : ''}>${ritmo}</p>${alt ? '<p class="small muted">Parte desses dias é de cardio, como está nas suas preferências.</p>' : ''}</div>
+    <div class="card"><span style="font-weight:600">Seus treinos</span>
+      ${n > 1 ? `<div class="row" style="flex-wrap:wrap;gap:6px">${rot.map((r, i) => `<button class="opt c" style="min-height:44px;min-width:44px;padding:4px 12px" data-a="pvd" data-val="${i}" aria-pressed="${i === di}" aria-label="Treino ${esc(r.k)}">${esc(r.k)}</button>`).join('')}</div>` : ''}
+      <div class="stack" style="gap:2px"><span style="font-weight:600">${esc(w.title)}</span><span class="small muted">${w.items.length} exercícios · ${tot} séries · cerca de ${w.est} min</span></div>
+      <div class="list small">${w.items.map(it => { const aq = it.fic && it.fic.aq; const ob = [it.orig && EX[it.orig] ? 'No lugar de ' + EX[it.orig].name + ', que não há neste local' : '', aq ? `Aquecimento: ${aq.sets}x${aq.reps}${aq.nota ? ', ' + aq.nota : ''}` : '', it.fic && it.fic.obs].filter(Boolean); return `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(EX[it.id].name)}${ob.length ? `<br><span class="muted" style="font-size:12px">${ob.map(esc).join('<br>')}</span>` : ''}</span><span class="num muted" style="white-space:nowrap;text-align:right">${it.sets}× ${repsLabel(it)}</span></div>`; }).join('')}</div>
+      ${w.sem && w.sem.length ? `<p class="small muted">Sem opção em ${esc(envNome(w.place))}: ${esc(w.sem.map(id => EX[id].name).join(', '))}.</p>` : ''}
+      <button class="btn sm" data-a="montar">Editar meu treino</button><button class="btn ghost sm" data-a="ficha">Importar outra ficha</button>${S.main.customAnt ? `<button class="link" style="align-self:center;min-height:40px" data-a="ficha-ant">Voltar à ficha anterior</button>` : ''}</div>
+    ${notasCard()}
+    <div class="card"><div class="between"><span style="font-weight:600">Próximas 4 semanas</span><span class="small muted">${MESES[x.now.getMonth()]}</span></div>
+      <div class="cal">${DIAS.map(l => `<div class="small muted" style="text-align:center;font-size:11px">${l}</div>`).join('')}${x.cells}</div>
+      <div class="legend" style="flex-direction:column;gap:4px">${x.legend}</div>
+      <div class="legend"><span><i style="background:var(--accent)"></i>Feito</span><span><i style="background:var(--accent-soft)"></i>Planejado</span><span><i style="background:var(--soft)"></i>Não feito</span></div></div>
+    <div class="card"><span style="font-weight:600">Cardio</span>${cardioFicha.length ? `<p class="small">Na sua ficha: ${esc(cardioFicha.join(' · '))}</p>` : ''}<p class="small ${cardioFicha.length ? 'muted' : ''}">No app: ${cardioPlan().mode === 'fim' ? w.cardio + ' min no fim de cada treino' : esc(String(cardioSummary()))}</p><button class="link" style="align-self:flex-start;padding:0;min-height:40px" data-a="tab" data-v="prefs">Ajustar o cardio do app</button></div>
+    <div class="card"><span style="font-weight:600">Como o app segue a sua ficha</span><div class="list small">
+      ${li('Exercícios, séries e repetições', 'São os da sua ficha. Só mudam se você editar.')}
+      ${li('Cargas', 'Sobem quando você completa todas as repetições e ainda sobra força.')}
+      ${li('Semana leve', 'A cada 5 semanas, menos séries e carga menor, para recuperar.')}
+      ${li('Outro local ou pouco tempo', 'O treino do dia se adapta. A ficha continua igual.')}
+      ${li('Descanso', 'O tempo do cronômetro é calculado pelo app.')}</div></div>
+    <div class="card"><span style="font-weight:600">Acompanhamento</span><div class="list small">
+      <div><span>Check-in semanal</span><span>${x.nxt(x.lastCk ? addDays(x.lastCk, 7) : today())}</span></div>
+      <div><span>Peso (2 a 3 vezes por semana)</span><span>${(() => { const lw = allWeights().slice(-1)[0]; return lw && daysBetween(lw[0], today()) < 3 ? 'último em ' + fmtDate(lw[0]) : 'agora'; })()}</span></div></div></div>`;
 }
 
 function renderPreview(ph){
