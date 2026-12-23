@@ -1993,7 +1993,8 @@ function ficDeFoto(j){
 const ficPend = it => !it.id || it.sets == null || !!it.repsRuim || !!it.serieDif;
 const ficRepsTxt = it => it.seg ? it.seg + ' s' : it.serie ? it.serie.join('/') : it.reps ? (it.reps[0] === it.reps[1] ? String(it.reps[0]) : it.reps[0] + '-' + it.reps[1]) : '';
 function openFicha(){ UI.fic = { passo: 'entrada', txt: '', treinos: [], resto: [] }; UI.view = 'ficha'; window.scrollTo(0, 0); render(); }
-function iaUrl(){ const u = (window.APP_CONFIG || {}).aiEndpoint; return typeof u === 'string' && /^https:\/\/|^http:\/\/localhost[:/]/.test(u) ? u.replace(/\/+$/, '') : null; }
+/* com ?foto=teste no endereço, a leitura por foto aparece só para quem abriu esse link */
+function iaUrl(){ const c = window.APP_CONFIG || {}; const u = c.aiEndpoint || (/[?&]foto=teste(&|$)/.test(location.search) ? c.aiTeste : null); return typeof u === 'string' && /^https:\/\/|^http:\/\/localhost[:/]/.test(u) ? u.replace(/\/+$/, '') : null; }
 function ficRecebe(r, foto){
   const f = UI.fic; if (!r.treinos.length) { f.erro = foto ? 'Não encontrei exercícios nessa foto. Tente de novo com a ficha inteira, reta e com boa luz, ou cole o texto.' : 'Não encontrei exercícios nesse texto. Escreva um exercício por linha, por exemplo: Leg press 4x12.'; render(); return; }
   f.erro = ''; const cabe = 7 - f.treinos.length; if (r.treinos.length > cabe) f.sobrou = (f.sobrou || 0) + r.treinos.length - cabe; f.treinos = f.treinos.concat(r.treinos.slice(0, cabe)); f.resto = f.resto.concat(r.resto); f.passo = 'revisao'; f.foto = f.foto || foto; window.scrollTo(0, 0); render();

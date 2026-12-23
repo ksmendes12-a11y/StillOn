@@ -38,7 +38,7 @@ const head = `<!DOCTYPE html>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}
 /* no site e no app não existe a barra do Claude por cima: tira a folga extra do topo */
 @media (max-width: 600px){html #app{padding-top:16px}}</style>
-<script>window.APP_CONFIG = ${JSON.stringify({ standalone: true, name: cfg.name, version: cfg.version, aiEndpoint: cfg.aiEndpoint || null, contato: cfg.contato || '', analyticsKey: cfg.analyticsKey || '' })};</script>
+<script>window.APP_CONFIG = ${JSON.stringify({ standalone: true, name: cfg.name, version: cfg.version, aiEndpoint: cfg.aiEndpoint || null, aiTeste: cfg.aiTeste || null, contato: cfg.contato || '', analyticsKey: cfg.analyticsKey || '' })};</script>
 </head>
 <body>
 `;

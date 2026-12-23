@@ -17,7 +17,7 @@ tag = "v1"
 new_sqlite_classes = ["Cofre"]
 
 [vars]
-LIGADO = "nao"              # chave geral: só lê fotos quando for "sim"
+LIGADO = "sim"              # chave geral: só lê fotos quando for "sim"
 TETO_MES_BRL = "50"         # nunca passa disso no mês
 TETO_DIA_BRL = "5"          # um dia ruim não consome o mês
 MAX_POR_APARELHO = "5"      # leituras por aparelho por dia

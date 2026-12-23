@@ -6,6 +6,7 @@
   "themeColor": "#1E2A22",
   "backgroundColor": "#ECE5D5",
   "aiEndpoint": null,
+  "aiTeste": "https://stillon-ia.stillonaplicativo.workers.dev",
   "contato": "stillonaplicativo@gmail.com",
   "analyticsKey": "",
   "domain": "",
