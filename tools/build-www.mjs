@@ -38,7 +38,7 @@ const head = `<!DOCTYPE html>
 <style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}
 /* no site e no app não existe a barra do Claude por cima: tira a folga extra do topo */
 @media (max-width: 600px){html #app{padding-top:16px}}</style>
-<script>window.APP_CONFIG = ${JSON.stringify({ standalone: true, name: cfg.name, version: cfg.version, aiEndpoint: cfg.aiEndpoint || null, aiTeste: cfg.aiTeste || null, contato: cfg.contato || '', analyticsKey: cfg.analyticsKey || '' })};</script>
+<script>window.APP_CONFIG = ${JSON.stringify({ standalone: true, name: cfg.name, version: cfg.version, aiEndpoint: cfg.aiEndpoint || null, aiTeste: cfg.aiTeste || null, aiRefeicoes: !!cfg.aiRefeicoes, contato: cfg.contato || '', analyticsKey: cfg.analyticsKey || '' })};</script>
 </head>
 <body>
 `;
@@ -99,7 +99,7 @@ fs.writeFileSync(path.join(www, '.nojekyll'), '');
   for (const f of fs.readdirSync(path.join(root, 'site-src'))) {
     let t = fs.readFileSync(path.join(root, 'site-src', f), 'utf8');
     // trechos <!--IA-->…<!--/IA--> só entram com o servidor de leitura ligado; <!--SEM-IA-->…<!--/SEM-IA--> só sem ele
-    t = t.replace(cfg.aiEndpoint ? /<!--SEM-IA-->[\s\S]*?<!--\/SEM-IA-->/g : /<!--IA-->[\s\S]*?<!--\/IA-->/g, '').replace(/<!--\/?(SEM-)?IA-->/g, '');
+    t = t.replace(cfg.aiEndpoint ? /<!--SEM-IA-->[\s\S]*?<!--\/SEM-IA-->/g : /<!--IA-->[\s\S]*?<!--\/IA-->/g, '').replace(/<!--\/?(SEM-)?IA-->/g, '').replace(cfg.aiEndpoint && cfg.aiRefeicoes ? /<!--SEM-REF-->[\s\S]*?<!--\/SEM-REF-->/g : /<!--REF-->[\s\S]*?<!--\/REF-->/g, '').replace(/<!--\/?(SEM-)?REF-->/g, '');
     for (const [k, v] of Object.entries(vars)) t = t.split(k).join(v);
     fs.writeFileSync(path.join(site, f), t);
   }

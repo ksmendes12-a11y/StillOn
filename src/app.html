@@ -2107,7 +2107,7 @@ const ficPend = it => (it.extra && !(it.em || []).length) || !it.id || it.sets =
 const ficRepsTxt = it => it.seg ? it.seg + ' s' : it.serie ? it.serie.join('/') : it.reps ? (it.reps[0] === it.reps[1] ? String(it.reps[0]) : it.reps[0] + '-' + it.reps[1]) : '';
 function openFicha(){ UI.fic = { passo: 'entrada', txt: '', treinos: [], resto: [] }; UI.view = 'ficha'; window.scrollTo(0, 0); render(); }
 /* com ?foto=teste no endereço, a leitura por foto aparece só para quem abriu esse link */
-function iaUrl(){ const c = window.APP_CONFIG || {}; const u = c.aiEndpoint || (/[?&]foto=teste(&|$)/.test(location.search) ? c.aiTeste : null); return typeof u === 'string' && /^https:\/\/|^http:\/\/localhost[:/]/.test(u) ? u.replace(/\/+$/, '') : null; }
+function iaUrl(tipo){ const c = window.APP_CONFIG || {}; const u = (tipo === 'prato' && !c.aiRefeicoes ? null : c.aiEndpoint) || (/[?&]foto=teste(&|$)/.test(location.search) ? c.aiTeste : null); return typeof u === 'string' && /^https:\/\/|^http:\/\/localhost[:/]/.test(u) ? u.replace(/\/+$/, '') : null; }
 function ficRecebe(r, foto){
   const f = UI.fic; if (!r.treinos.length) { f.erro = foto ? 'Não encontrei exercícios nessa foto. Tente de novo com a ficha inteira, reta e com boa luz, ou cole o texto.' : 'Não encontrei exercícios nesse texto. Escreva um exercício por linha, por exemplo: Leg press 4x12.'; render(); return; }
   f.erro = ''; r.treinos.forEach(t => t.itens.forEach(it => { if (t.extra) { it.extra = true; it.em = []; } })); const ex = r.treinos.filter(t => t.extra); r.treinos = r.treinos.filter(t => !t.extra);
@@ -2116,12 +2116,12 @@ function ficRecebe(r, foto){
 }
 const IA_ERRO = { teto_mes: 'A leitura por foto atingiu o limite deste mês. Ela volta no dia 1º. Colar o texto continua funcionando.', teto_dia: 'A leitura por foto atingiu o limite de hoje. Tente amanhã ou cole o texto.', limite_pessoa: 'Você já usou as leituras de hoje. Tente amanhã ou cole o texto.', desligado: 'A leitura por foto está desligada no momento. Você pode colar o texto.', foto_ruim: 'Não consegui usar essa imagem. Tente outra foto.', nao_e_ficha: 'Essa foto não parece uma ficha de treino. Tente outra ou cole o texto.' };
 const FIC_MAX = 5; /* fotos por vez: o mesmo limite diário do servidor */
+function iaAp(){ let ap = ''; try { ap = localStorage.getItem('pt_ap') || ''; } catch(e){} if (!/^[a-f0-9]{32}$/.test(ap)) { ap = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); try { localStorage.setItem('pt_ap', ap); } catch(e){} } return ap; }
 async function ficLeFoto(file, url){
   const ab = new AbortController(); const tm = setTimeout(() => ab.abort(), 60000);
   try {
     let im; try { im = await resizeImage(file, 1568); } catch(e){ throw { cod: 'foto_ruim' }; }
-    let ap = ''; try { ap = localStorage.getItem('pt_ap') || ''; if (!/^[a-f0-9]{32}$/.test(ap)) { ap = Array.from(crypto.getRandomValues(new Uint8Array(16)), b => b.toString(16).padStart(2, '0')).join(''); localStorage.setItem('pt_ap', ap); } } catch(e){}
-    const resp = await fetch(url + '/ficha', { method: 'POST', credentials: 'omit', signal: ab.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aparelho: ap, imagem: im.data.split(',')[1] }) });
+    const resp = await fetch(url + '/ficha', { method: 'POST', credentials: 'omit', signal: ab.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ aparelho: iaAp(), imagem: im.data.split(',')[1] }) });
     const j = await resp.json().catch(() => null); if (!resp.ok || !j || j.erro) throw { cod: (j && j.erro) || 'falha' };
     const r = ficDeFoto(j); if (!r.treinos.length) throw { cod: 'nao_e_ficha' }; return { r, src: im.data };
   } catch(e){ return { cod: (e && e.cod) || 'falha' }; } finally { clearTimeout(tm); }
@@ -2696,7 +2696,7 @@ function renderDieta(){
   const dSel = UI.dietDay || today(); const s = somaDia(dSel); const refs = refsDo(dSel);
   const pct = v => Math.min(100, Math.round(v * 100));
   const cbx = calibracao(); const sug = (cbx.ok && Math.abs(cbx.dif) >= 120) || (S.main.gastoCalEm && daysBetween(S.main.gastoCalEm, today()) < 21) ? null : kcalSugestao(); const ignorada = S.main.kcalSugIgn === weekKey();
-  const ai = S.sample && S.sampleImages;
+  const ai = S.sample && S.sampleImages; const pu = iaUrl('prato'); const pok = !!S.main.iaPrato;
   const days = []; for (let i = 6; i >= 0; i--) days.push(addDays(today(), -i));
   const regDays = days.filter(d => refsDo(d).length); const media = regDays.length ? Math.round(regDays.reduce((a, d) => a + somaDia(d).kcal, 0) / regDays.length) : null;
   const protOk = regDays.filter(d => somaDia(d).prot >= pt[0]).length;
@@ -2712,11 +2712,15 @@ function renderDieta(){
     </div>
     <div class="card"><span style="font-weight:600">Registrar refeição</span>
       ${draft ? mealDraftHtml(draft) : `
-      ${ai ? `<label class="btn" style="display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;${UI.mealReading ? 'opacity:.5;pointer-events:none' : ''}">${UI.mealReading ? 'Analisando…' : 'Foto do prato'}<input type="file" accept="image/*" data-meal="1" aria-label="Tirar ou escolher foto do prato" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
-      <div class="row" style="gap:8px"><input class="in" id="meal-txt" placeholder="Ou descreva: 2 ovos, 1 pão francês, café com leite" style="flex:1;min-width:0"><button class="btn ghost sm" data-a="meal-txt">Calcular</button></div>` : '<p class="small muted">A leitura por foto e por descrição não está disponível nesta visualização. Use o registro manual.</p>'}
-      <details ${UI.mealManual ? 'open' : ''}><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:500;min-height:36px">Digitar calorias e proteína</summary>
+      ${pu ? `<button class="gchk" data-a="mp-ok" aria-pressed="${pok}"><i></i><span class="small">Autorizo enviar a foto ou a descrição da refeição pela internet para um serviço de inteligência artificial, a Anthropic, só para identificar os alimentos. O StillOn não guarda a foto.</span></button>
+      ${UI.mealReading ? '<button class="btn" disabled>Analisando…</button>' : pok ? '<label class="btn" style="display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer">Foto do prato<input type="file" accept="image/*" data-meal="1" aria-label="Tirar ou escolher foto do prato" style="position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer"></label>' : '<button class="btn" data-a="mp-falta">Foto do prato</button>'}
+      <p class="small muted">Fotografe só a comida, de cima e com boa luz, sem pessoas.</p>
+      <label class="f">Ou descreva<textarea class="in" id="meal-txt" rows="2" maxlength="300" placeholder="Ex.: 2 ovos, 1 pão francês, café com leite">${esc(UI.mealTxt || '')}</textarea></label><button class="btn ghost sm" data-a="meal-txt" ${UI.mealReading ? 'disabled' : ''}>Calcular pela descrição</button>
+      ${UI.mealErro ? `<p class="small" role="alert" style="color:var(--warn)">${esc(UI.mealErro)}</p>` : ''}` : ai ? `<label class="btn" style="display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer;${UI.mealReading ? 'opacity:.5;pointer-events:none' : ''}">${UI.mealReading ? 'Analisando…' : 'Foto do prato'}<input type="file" accept="image/*" data-meal="1" aria-label="Tirar ou escolher foto do prato" style="position:absolute;inset:0;opacity:0;cursor:pointer"></label>
+      <div class="row" style="gap:8px"><input class="in" id="meal-txt" placeholder="Ou descreva: 2 ovos, 1 pão francês, café com leite" style="flex:1;min-width:0"><button class="btn ghost sm" data-a="meal-txt">Calcular</button></div>` : ''}
+      <details ${UI.mealManual || !(pu || ai) ? 'open' : ''}><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:500;min-height:36px">Digitar calorias e proteína</summary>
         <div class="stack" style="gap:8px;margin-top:6px"><input class="in" id="mm-nome" placeholder="O que você comeu"><div class="grid2"><label class="f">Calorias (kcal)<input class="in num" id="mm-kcal" inputmode="numeric"></label><label class="f">Proteína (g)<input class="in num" id="mm-prot" inputmode="decimal"></label></div><button class="btn ghost sm" data-a="meal-manual">Adicionar</button></div></details>
-      <p class="small muted">A foto e a descrição dão uma estimativa: confira as quantidades antes de salvar. A foto não fica guardada.</p>`}
+      ${pu || ai ? '<p class="small muted">A foto e a descrição dão uma estimativa: confira as quantidades antes de salvar. A foto não fica guardada.</p>' : ''}`}
     </div>
     <div class="card"><div class="between"><span style="font-weight:600">${fd(dSel)}</span><span class="small muted">${refs.length} ${refs.length === 1 ? 'registro' : 'registros'}</span></div>
       ${refs.length ? REF_NOMES.filter(([k]) => refs.some(r => r.ref === k)).map(([k, l]) => `<div class="stack" style="gap:2px"><span class="eyebrow" style="font-size:11px">${l}</span><div class="list small">${refs.filter(r => r.ref === k).map(r => `<div style="align-items:center"><span>${esc(r.nome)}<br><span class="muted" style="font-size:12px">${r.kcal} kcal · ${Math.round(r.prot)} g de proteína${r.fonte === 'foto' ? ' · por foto' : r.fonte === 'texto' ? ' · estimado' : ''}</span></span><button class="link" style="padding:0;min-height:36px;color:var(--muted)" data-a="meal-del" data-val="${r.ts}" aria-label="Apagar ${esc(r.nome)}">Apagar</button></div>`).join('')}</div></div>`).join('') : '<p class="small muted">Nada registrado ainda.</p>'}
@@ -2740,10 +2744,11 @@ function renderDieta(){
       <p class="small muted">Valores aproximados. Dividir a proteína em 3 ou 4 refeições, com 20 a 40 g em cada, ajuda no ganho de músculo.</p></details>
     <p class="small muted">Metas e estimativas gerais, não um plano alimentar. Se você tem alguma condição de saúde, está grávida ou quer um plano detalhado, procure um nutricionista.</p>`;
 }
-const mdKey = it => ((it.nome || '').trim().toLowerCase() + '|' + (it.qtd || '').trim().toLowerCase());
+const mdCalc = it => { if (it.k100 != null) { it.kcal = Math.round(it.g * it.k100 / 100); it.prot = Math.round(it.g * it.p100 / 10) / 10; } };
+const mdKey = it => it.g != null ? (it.nome || '').trim().toLowerCase() : ((it.nome || '').trim().toLowerCase() + '|' + (it.qtd || '').trim().toLowerCase());
 const mdDirty = d => d ? d.itens.filter(it => it.nome && mdKey(it) !== it.base) : [];
 function mdRcHtml(d){
-  const n = mdDirty(d).length; if (!n || !S.sample) return '';
+  const n = mdDirty(d).length; if (!n || !(S.sample || iaUrl('prato'))) return '';
   return `<button class="btn sm" data-a="md-recalc" ${UI.mdRecalc ? 'disabled' : ''}>${UI.mdRecalc ? 'Recalculando…' : 'Recalcular ' + (n === 1 ? '1 item alterado' : n + ' itens alterados')}</button>`;
 }
 function mdTot(d){ const t = d.itens.reduce((a, it) => [a[0] + (it.kcal || 0), a[1] + (it.prot || 0)], [0, 0]); return `<strong class="num">${Math.round(t[0])} kcal · ${fmtNum(t[1])} g de proteína</strong>`; }
@@ -2751,9 +2756,13 @@ function mealDraftHtml(d){
   return `<div class="stack" style="gap:10px"><span class="small muted">${d.fonte === 'foto' ? 'Estimativa pela foto' : 'Estimativa pela descrição'}${d.conf ? ' · confiança ' + esc(d.conf) : ''}. Troque o alimento ou a quantidade se estiver errado, remova o que não comeu e adicione o que faltou.</span>
     <div class="list small">${d.itens.map((it, i) => { const ch = it.nome && mdKey(it) !== it.base; return `<div style="flex-direction:column;gap:6px">
       <div class="between"><input class="in" data-mi="${i}" data-mf="nome" value="${esc(it.nome)}" placeholder="Alimento (ex.: arroz integral)" aria-label="Alimento" style="flex:1;min-width:0;min-height:38px"><button class="link" style="padding:0 0 0 8px;min-height:36px;color:var(--muted)" data-a="mi-del" data-val="${i}" aria-label="Remover ${esc(it.nome || 'item')}">Remover</button></div>
-      <input class="in" data-mi="${i}" data-mf="qtd" value="${esc(it.qtd || '')}" placeholder="Quantidade (ex.: 4 colheres de sopa)" aria-label="Quantidade" style="min-height:38px">
+      ${it.duvida ? `<span class="small" style="color:var(--warn)">${esc(it.duvida)} Se for diferente, troque o nome.</span>` : ''}
+      ${it.g != null ? `<div class="between" style="align-items:center;gap:8px"><div class="stp" style="width:190px;grid-template-columns:44px minmax(0,1fr) 44px"><button type="button" data-a="mi-g" data-val="${i}" data-d="-1" aria-label="Menos quantidade">−</button><input class="in num" data-mi="${i}" data-mf="g" inputmode="numeric" value="${it.g}" aria-label="Quantidade em gramas"><button type="button" data-a="mi-g" data-val="${i}" data-d="1" aria-label="Mais quantidade">+</button></div><span class="small muted" style="min-width:0;text-align:right">gramas${it.medida ? '<br>' + esc(it.medida) : ''}</span></div>
+      ${it.k100 != null ? `<div class="between small"><span class="num" data-mv="${i}">${it.kcal} kcal · ${fmtNum(it.prot)} g de proteína</span><span class="muted" style="font-size:12px;text-align:right">${it.fonte === 'taco' ? 'Tabela TACO' : 'Estimativa da IA'}</span></div>` : `<span class="small" style="color:var(--warn)">Não encontrei os valores deste alimento. Digite, se souber.</span><div class="grid2"><label class="f">kcal<input class="in num" data-mi="${i}" data-mf="kcal" inputmode="numeric" value="${it.kcal || ''}"></label><label class="f">Proteína (g)<input class="in num" data-mi="${i}" data-mf="prot" inputmode="decimal" value="${it.prot ? fmtNum(it.prot) : ''}"></label></div>`}
+      <span class="small" data-mch="${i}" style="color:var(--warn)" ${ch ? '' : 'hidden'}>Nome alterado: recalcule para atualizar os valores.</span></div>` : `<input class="in" data-mi="${i}" data-mf="qtd" value="${esc(it.qtd || '')}" placeholder="Quantidade (ex.: 4 colheres de sopa)" aria-label="Quantidade" style="min-height:38px">
       <div class="grid2"><label class="f">kcal<input class="in num" data-mi="${i}" data-mf="kcal" inputmode="numeric" value="${it.kcal}" style="min-height:38px"></label><label class="f">Proteína (g)<input class="in num" data-mi="${i}" data-mf="prot" inputmode="decimal" value="${fmtNum(it.prot)}" style="min-height:38px"></label></div>
-      <span class="small" data-mch="${i}" style="color:var(--warn)" ${ch ? '' : 'hidden'}>Alterado: recalcule para atualizar kcal e proteína, ou digite os valores.</span></div>`; }).join('')}</div>
+      <span class="small" data-mch="${i}" style="color:var(--warn)" ${ch ? '' : 'hidden'}>Alterado: recalcule para atualizar kcal e proteína, ou digite os valores.</span></div>`}`; }).join('')}</div>
+    ${d.itens.some(x => x.fonte === 'taco') ? '<p class="small muted">Valores da Tabela Brasileira de Composição de Alimentos (TACO), NEPA/UNICAMP. A quantidade é uma estimativa.</p>' : ''}
     <button class="btn ghost sm" data-a="mi-add">+ Adicionar alimento</button>
     <div id="md-rc" class="stack">${mdRcHtml(d)}</div>
     <div class="between small"><span class="muted">Total</span><span id="md-tot">${mdTot(d)}</span></div>
@@ -2763,13 +2772,40 @@ function mealDraftHtml(d){
 }
 function mdRead(){ const d = UI.mealDraft; if (!d) return; document.querySelectorAll('[data-mi]').forEach(el => { const it = d.itens[Number(el.dataset.mi)]; if (!it) return; const f = el.dataset.mf;
   if (f === 'nome' || f === 'qtd') { it[f] = el.value.trim(); return; }
+  if (f === 'g') { const v = Math.max(0, Math.min(3000, Math.round(num(el.value) || 0))); if (v !== it.g) { it.g = v; it.medida = ''; mdCalc(it); } return; }
   const v = num(el.value) || 0; if (v !== it[f]) { it[f] = v; if (it.nome) it.base = mdKey(it); } }); }
 function mdLive(){ const d = UI.mealDraft; if (!d) return; mdRead();
   d.itens.forEach((it, i) => { const el = document.querySelector('[data-mch="' + i + '"]'); if (el) el.hidden = !(it.nome && mdKey(it) !== it.base); });
+  d.itens.forEach((it, i) => { const el = document.querySelector('[data-mv="' + i + '"]'); if (el) el.textContent = it.kcal + ' kcal · ' + fmtNum(it.prot) + ' g de proteína'; });
   const rc = document.getElementById('md-rc'); if (rc) rc.innerHTML = mdRcHtml(d);
   const t = document.getElementById('md-tot'); if (t) t.innerHTML = mdTot(d); }
+const MEAL_ERRO = { teto_mes: 'A leitura de refeições atingiu o limite deste mês. Use o registro manual.', teto_dia: 'A leitura atingiu o limite de hoje. Use o registro manual.', limite_pessoa: 'Você já usou as leituras de hoje. Use o registro manual.', desligado: 'A leitura de refeições está desligada no momento. Use o registro manual.', foto_ruim: 'Não consegui usar essa imagem. Tente outra foto.', texto_ruim: 'Escreva o que você comeu, em até 300 letras.', nao_e_comida: 'Não encontrei comida aí. Tente outra foto ou descreva a refeição.', sem_rede: 'Sem internet. O registro manual funciona sem conexão.' };
+const mealMsg = c => MEAL_ERRO[c] || 'Não consegui ler agora. Tente de novo daqui a pouco ou use o registro manual.';
+/* pede a leitura ao servidor. O que volta é conferido aqui antes de aparecer */
+async function mealSrv(corpo){
+  const url = iaUrl('prato'); if (!url || !S.main.iaPrato) return { cod: 'desligado' }; if (navigator.onLine === false) return { cod: 'sem_rede' };
+  const ab = new AbortController(); const tm = setTimeout(() => ab.abort(), 60000);
+  try {
+    const resp = await fetch(url + '/refeicao', { method: 'POST', credentials: 'omit', signal: ab.signal, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.assign({ aparelho: iaAp() }, corpo)) });
+    const j = await resp.json().catch(() => null); if (!resp.ok || !j || j.erro) return { cod: (j && j.erro) || 'falha' };
+    const n = (v, a, b) => typeof v === 'number' && v >= a && v <= b ? v : null; const tx = (v, k) => typeof v === 'string' ? v.slice(0, k).trim() : '';
+    const itens = (Array.isArray(j.itens) ? j.itens : []).slice(0, 15).map(x => { const k = n(x && x.k100, 0, 900), p = n(x && x.p100, 0, 100); const it = { nome: tx(x && x.nome, 60), qtd: '', g: Math.round(n(x && x.g, 1, 3000) || 0), medida: tx(x && x.medida, 60), k100: k != null && p != null ? k : null, p100: k != null && p != null ? p : null, fonte: x && x.fonte === 'taco' ? 'taco' : 'ia', duvida: tx(x && x.duvida, 120), kcal: 0, prot: 0 }; mdCalc(it); it.base = mdKey(it); return it; }).filter(x => x.nome && x.g);
+    return itens.length ? { itens, conf: /^(alta|media|baixa)$/.test(j.confianca) ? j.confianca.replace('media', 'média') : '' } : { cod: 'nao_e_comida' };
+  } catch(e){ return { cod: 'falha' }; } finally { clearTimeout(tm); }
+}
+async function mdRecalcSrv(d, alt){
+  UI.mdRecalc = true; render(); let ok = false;
+  const x = await mealSrv({ texto: alt.map(i => i.nome + (i.g ? ', ' + i.g + ' g' : i.qtd ? ', ' + i.qtd : '')).join('\n').slice(0, 600) }); UI.mdRecalc = false; if (UI.mealDraft !== d) return false;
+  if (x.itens && x.itens.length === alt.length) { alt.forEach((it, i) => { const g = it.g; Object.assign(it, x.itens[i], { nome: it.nome }); if (g) { it.g = g; it.medida = ''; } it.duvida = ''; mdCalc(it); it.base = mdKey(it); }); ok = true; }
+  else toast(x.itens ? 'Não consegui separar os alimentos. Altere um de cada vez.' : mealMsg(x.cod));
+  render(); return ok;
+}
+async function mealLer(corpo, fonte){
+  UI.mealReading = true; UI.mealErro = ''; render(); const x = await mealSrv(corpo); UI.mealReading = false;
+  if (x.itens) { UI.mealDraft = { itens: x.itens, fonte, conf: x.conf, obs: '', ref: refAgora() }; UI.mealTxt = ''; STATS.track('refeicao_lida', { origem: fonte }); } else UI.mealErro = mealMsg(x.cod); render();
+}
 async function mdRecalc(){
-  const d = UI.mealDraft; const alt = mdDirty(d); if (!alt.length || !S.sample) return true;
+  const d = UI.mealDraft; const alt = mdDirty(d); if (!alt.length) return true; if (!S.sample) return iaUrl('prato') ? mdRecalcSrv(d, alt) : true;
   UI.mdRecalc = true; render();
   const outros = d.itens.filter(x => x.nome && !alt.includes(x)).map(x => x.nome + (x.qtd ? ' (' + x.qtd + ')' : ''));
   const prompt = `Calcule calorias e proteína de cada alimento abaixo, para uma pessoa no Brasil, usando valores típicos de tabelas brasileiras (TACO). Se a quantidade estiver vazia, considere uma porção comum servida num prato e informe qual usou.${outros.length ? ' Contexto: estes alimentos estão no mesmo prato que ' + outros.join(', ') + '.' : ''}
@@ -4385,6 +4421,10 @@ document.addEventListener('click', async ev => {
     return;
   }
   if (a === 'diet-day') { UI.dietDay = val; render(); return; }
+  if (a === 'mp-ok') { UI.mealTxt = (document.getElementById('meal-txt') || {}).value || ''; if (S.main.iaPrato) delete S.main.iaPrato; else { S.main.iaPrato = { em: new Date().toISOString(), v: 1 }; UI.mealErro = ''; } saveMain(); render(); return; }
+  if (a === 'mp-falta') { UI.mealTxt = (document.getElementById('meal-txt') || {}).value || ''; UI.mealErro = 'Toque primeiro no quadradinho da autorização, acima.'; render(); return; }
+  if (a === 'mi-g') { mdRead(); const it = UI.mealDraft.itens[Number(val)]; const pas = it.g >= 100 ? 10 : 5; it.g = Math.max(0, Math.min(3000, it.g + pas * Number(el.dataset.d))); it.medida = ''; mdCalc(it); render(); return; }
+  if (a === 'meal-txt' && iaUrl('prato')) { const t = ((document.getElementById('meal-txt') || {}).value || '').trim(); UI.mealTxt = t; if (t.length < 3) { UI.mealErro = 'Escreva o que você comeu.'; render(); return; } if (!S.main.iaPrato) { UI.mealErro = 'Toque primeiro no quadradinho da autorização, acima.'; render(); return; } mealLer({ texto: t.slice(0, 300) }, 'texto'); return; }
   if (a === 'meal-txt') { const t = (document.getElementById('meal-txt') || {}).value; if (!t || t.trim().length < 3) { toast('Descreva o que você comeu.'); return; } if (!S.sample) return; estimateMeal({ txt: t.trim().slice(0, 300) }); return; }
   if (a === 'meal-manual') { const nome = ((document.getElementById('mm-nome') || {}).value || '').trim() || 'Refeição'; const k = num((document.getElementById('mm-kcal') || {}).value), pr = num((document.getElementById('mm-prot') || {}).value) || 0; if (!k || k < 1 || k > 5000) { toast('Confira as calorias.'); return; } UI.mealManual = false; addItem('refeicoes', { date: UI.dietDay || today(), ref: refAgora(), nome: nome.slice(0, 80), kcal: Math.round(k), prot: Math.round(pr * 10) / 10, fonte: 'manual' }); render(); toast('Refeição adicionada.'); return; }
   if (a === 'mi-del') { mdRead(); UI.mealDraft.itens.splice(Number(val), 1); if (!UI.mealDraft.itens.length) UI.mealDraft = null; render(); return; }
@@ -4392,7 +4432,7 @@ document.addEventListener('click', async ev => {
   if (a === 'md-cancel') { UI.mealDraft = null; render(); return; }
   if (a === 'mi-add') { mdRead(); UI.mealDraft.itens.push({ nome: '', qtd: '', kcal: 0, prot: 0, base: '' }); render(); const els = document.querySelectorAll('[data-mf="nome"]'); if (els.length) els[els.length - 1].focus(); return; }
   if (a === 'md-recalc') { mdRead(); mdRecalc(); return; }
-  if (a === 'md-save') { mdRead(); if (mdDirty(UI.mealDraft).length && S.sample) { if (!(await mdRecalc())) return; } const d = UI.mealDraft; if (!d) return; const it = d.itens.filter(x => x.nome).map(x => ({ nome: x.nome + (x.qtd ? ' (' + x.qtd + ')' : ''), kcal: x.kcal, prot: x.prot })); if (!it.length) { UI.mealDraft = null; render(); return; }
+  if (a === 'md-save') { mdRead(); if (mdDirty(UI.mealDraft).length && (S.sample || iaUrl('prato'))) { if (!(await mdRecalc())) return; } const d = UI.mealDraft; if (!d) return; const semV = d.itens.find(x => x.nome && x.g && x.k100 == null && !x.kcal); if (semV) { toast('Digite as calorias de ' + semV.nome + ' ou remova o item.'); return; } const it = d.itens.filter(x => x.nome && x.g !== 0).map(x => ({ nome: x.nome + (x.g ? ' (' + x.g + ' g)' : x.qtd ? ' (' + x.qtd + ')' : ''), kcal: x.kcal, prot: x.prot })); if (!it.length) { UI.mealDraft = null; render(); return; }
     const kcal = it.reduce((x, y) => x + (y.kcal || 0), 0), prot = it.reduce((x, y) => x + (y.prot || 0), 0);
     addItem('refeicoes', { date: UI.dietDay || today(), ref: d.ref, nome: it.map(x => x.nome.replace(/ \(.*\)$/, '')).join(', ').slice(0, 120), itens: it, kcal: Math.round(kcal), prot: Math.round(prot * 10) / 10, fonte: d.fonte });
     UI.mealDraft = null; const tot = somaDia(UI.dietDay || today()); if ((UI.dietDay || today()) === today() && tot.prot >= protTarget()[0]) setHab('prot', true); render(); toast('Refeição salva.'); return; }
@@ -4474,7 +4514,7 @@ document.addEventListener('change', async ev => {
     const d = bkParse(txt); if (!d) { toast('Esse arquivo não é um backup do StillOn.'); return; } bkAsk(d); return;
   }
   if (ev.target && ev.target.dataset && ev.target.dataset.evdoc && ev.target.files && ev.target.files[0]) { readBioDoc(ev.target.files[0]); return; }
-  if (ev.target && ev.target.dataset && ev.target.dataset.meal && ev.target.files && ev.target.files[0]) { try { const r = await resizeImage(ev.target.files[0], 1400); estimateMeal({ blob: r.blob }); } catch(e){ toast('Não consegui abrir essa foto.'); } return; }
+  if (ev.target && ev.target.dataset && ev.target.dataset.meal && ev.target.files && ev.target.files[0]) { const mf = ev.target.files[0]; ev.target.value = ''; const tx = document.getElementById('meal-txt'); if (tx) UI.mealTxt = tx.value; try { if (iaUrl('prato')) { const im = await resizeImage(mf, 1200); mealLer({ imagem: im.data.split(',')[1] }, 'foto'); return; } const r = await resizeImage(mf, 1400); estimateMeal({ blob: r.blob }); } catch(e){ toast('Não consegui abrir essa foto.'); } return; }
   const inp = ev.target; if (!inp.dataset || !inp.dataset.ph || !inp.files || !inp.files[0]) return;
   const k = inp.dataset.ph; const e = UI.evalDraft; if (!e) return;
   const keep = { peso:(document.getElementById('ev-peso')||{}).value, cint:(document.getElementById('ev-cint')||{}).value, pesc:(document.getElementById('ev-pesc')||{}).value, quad:(document.getElementById('ev-quad')||{}).value };
