@@ -98,6 +98,8 @@ fs.writeFileSync(path.join(www, '.nojekyll'), '');
   };
   for (const f of fs.readdirSync(path.join(root, 'site-src'))) {
     let t = fs.readFileSync(path.join(root, 'site-src', f), 'utf8');
+    // trechos <!--IA-->…<!--/IA--> só entram com o servidor de leitura ligado; <!--SEM-IA-->…<!--/SEM-IA--> só sem ele
+    t = t.replace(cfg.aiEndpoint ? /<!--SEM-IA-->[\s\S]*?<!--\/SEM-IA-->/g : /<!--IA-->[\s\S]*?<!--\/IA-->/g, '').replace(/<!--\/?(SEM-)?IA-->/g, '');
     for (const [k, v] of Object.entries(vars)) t = t.split(k).join(v);
     fs.writeFileSync(path.join(site, f), t);
   }

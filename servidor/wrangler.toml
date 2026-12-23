@@ -1,0 +1,29 @@
+# Servidor do StillOn (Cloudflare Workers, plano grátis).
+# As chaves NÃO ficam aqui: veja LEIA-ME.md.
+name = "stillon-ia"
+main = "src/worker.js"
+compatibility_date = "2026-07-01"
+workers_dev = true
+
+[observability]
+enabled = true
+
+[[durable_objects.bindings]]
+name = "COFRE"
+class_name = "Cofre"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Cofre"]
+
+[vars]
+LIGADO = "nao"              # chave geral: só lê fotos quando for "sim"
+TETO_MES_BRL = "50"         # nunca passa disso no mês
+TETO_DIA_BRL = "5"          # um dia ruim não consome o mês
+MAX_POR_APARELHO = "5"      # leituras por aparelho por dia
+MAX_POR_REDE = "15"         # leituras por conexão de internet por dia
+MODELO = "claude-haiku-5-5"
+PRECO_ENTRADA_USD = "0.10"  # por milhão de tokens; conferir no site do fornecedor ao trocar o modelo
+PRECO_SAIDA_USD = "0.50"
+COTACAO_BRL = "7.50"        # acima do câmbio de propósito, para cobrir impostos e variação
+ORIGENS = "https://stillon.com.br,https://www.stillon.com.br,https://localhost"
