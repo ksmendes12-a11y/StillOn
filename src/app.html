@@ -1474,6 +1474,7 @@ function daysOff(){ const l = lastSession(); return l ? daysBetween(l.date, toda
 function retorno(){
   const d = daysOff();
   if (d == null || d < 8) return null;
+  if (customOn()) { const f = d <= 14 ? 0.9 : d <= 30 ? 0.75 : 0.6; return { d, f, sets: 0, txt: 'Faz ' + d + ' dias desde seu último treino. As cargas vêm ' + Math.round((1 - f) * 100) + '% mais leves para você retomar. As séries e repetições são as da sua ficha.' }; }
   if (d <= 14) return {d, f:0.9, sets:0, txt:'Faz '+d+' dias desde seu último treino. Hoje as cargas vêm 10% mais leves para você retomar.'};
   if (d <= 30) return {d, f:0.75, sets:-1, txt:'Faz '+d+' dias desde seu último treino. Esta semana o treino vem com menos séries e cargas 25% menores, para voltar sem dor.'};
   return {d, f:0.6, sets:-1, readapt:true, txt:'Faz '+d+' dias desde seu último treino. Vamos fazer uma readaptação curta: cargas leves e foco na técnica.'};
@@ -1532,6 +1533,7 @@ function fitFormHtml(f, act){
 function weekNo(){ return Math.floor(daysBetween(P().start || today(), today()) / 7) + 1; }
 function isDeload(){
   const p = P(); if (p.deloadUntil && p.deloadUntil >= today()) return true;
+  if (customOn() && (S.main.custom.segue || {}).leve !== 'sim') return false; /* ficha é fixa: semana leve só se a pessoa escolher */
   const ph = phase(); if (ph.name === 'Adaptação' || retorno()) return false;
   const wn = weekNo(); return wn >= 5 && wn % 5 === 0 && p.deloadSkipWeek !== wn;
 }
@@ -1540,8 +1542,9 @@ function readyToday(){ const r = S.main.ready; return r && r.date === today() &&
 function readyScore(r){ return READY_Q.reduce((a, q) => a + (r[q[0]] || 0), 0); }
 function tiredStreak(){ const from = addDays(today(), -10); return S.sessions.filter(x => x.date >= from && x.ready && readyScore(x.ready) <= 2).length + (readyToday() && readyScore(readyToday()) <= 2 ? 1 : 0); }
 function rotDue(){ const p = P(); if (!p.start || S.sessions.length < 8) return false; const since = (p.rot && p.rot.since) || p.start; if (p.rot && p.rot.snooze && p.rot.snooze > today()) return false; return daysBetween(since, today()) >= 35; }
-function cardioDaysAlt(){ const d = (P().dias || []).slice().sort((x,y) => x - y); return d.length >= 3 ? d.filter((x, i) => i % 2 === 1) : []; }
-function liftDias(){ const p = P(); const d = p.dias || []; if ((p.cardioMode || 'separado') === 'alternado') { const c = cardioDaysAlt(); return d.filter(x => !c.includes(x)); } return d; }
+function modoCardio(p){ return segueFicha('cardio') && ficCardio() ? 'ficha' : (p.cardioMode || 'separado'); }
+function cardioDaysAlt(){ if (segueFicha('cardio') && ficCardio()) return []; const d = (P().dias || []).slice().sort((x,y) => x - y); return d.length >= 3 ? d.filter((x, i) => i % 2 === 1) : []; }
+function liftDias(){ const p = P(); const d = p.dias || []; if (modoCardio(p) === 'alternado') { const c = cardioDaysAlt(); return d.filter(x => !c.includes(x)); } return d; }
 const CARDIO_MODES = {
   separado:{label:'Em dias separados', d:'Musculação usa todo o tempo; cardio nos dias livres'},
   fim:{label:'No mesmo dia, depois dos pesos', d:'Cada treino divide o tempo entre musculação e cardio'},
@@ -1558,7 +1561,7 @@ function cardioFim(minutes, W){
   const cp = cardioPlan(); if (cp.mode !== 'fim' && cp.mode !== 'misto') return 0;
   if (minutes <= 20) return 0;
   const lift = liftDias().length || 3; const max = Math.max(5, Math.round((P().tempoFoco === 'cardio' ? 0.4 : 0.25) * (minutes - W) / 5) * 5);
-  if (cp.mode === 'misto') return Math.min(cp.after, max);
+  if (cp.mode === 'misto') return cp.ficha && minutes >= (P().minutos || 45) ? cp.after : Math.min(cp.after, max);
   const capL = P().tempoFoco === 'cardio' ? 99 : ({low:10, mid:15, high:99}[cp.lvl] || 15);
   return Math.min(max, capL, Math.max(5, Math.round(cp.weekly / lift / 5) * 5));
 }
@@ -1566,13 +1569,38 @@ function cardioWeek(minutes){
   const cp = cardioPlan(); const lift = liftDias().length || 3; const W = {20:4, 30:5, 45:7, 60:8, 75:10}[minutes] || 7;
   return cardioFim(minutes, W) * lift + (cp.per || 0) * cp.days.length;
 }
-function cardioPlan(){
+/* o que a ficha pede de cardio e descanso, e se a pessoa escolheu seguir. Sem número claro, devolve null e fica só como observação */
+const segueFicha = k => customOn() && ((S.main.custom.segue || {})[k] || 'ficha') === 'ficha';
+function ficCardio(){
+  const l = ((S.main.custom || {}).notas || []).filter(t => /^cardio:/i.test(t)); if (l.length !== 1) return null; const t = l[0];
+  const ms = t.match(/\d{1,3}(?=\s*min)/gi) || []; if (ms.length !== 1) return null; const min = Number(ms[0]); if (min < 5 || min > 120) return null;
+  const v = /(\d)\s*(?:x|vezes|dias)\b/i.exec(t); const vezes = v ? Number(v[1]) : /todos os dias|diari/i.test(t) ? 7 : /(ap[óo]s|depois|final|fim)\b.*treino/i.test(t) ? -1 : 0; if (!vezes || vezes > 7) return null; return { min, vezes };
+}
+function descansoDe(t){
+  t = String(t || ''); if (!/descans|interval|pausa entre|\brest\b/i.test(t) || /^cardio:/i.test(t)) return null;
+  const seg = (n, u) => Math.round(Number(String(n).replace(',', '.')) * (/^m|^'$/i.test(u) ? 60 : 1)); const U = "(min(?:utos?)?|m|s(?:eg(?:undos?)?)?|''|\"|')"; let v = [];
+  const tx = t.replace(/(\d+)\s*(?:min|m|')\s*(?:e\s*)?(\d{2})\s*(?:s\w*|"|'')?(?!\d)/gi, (m, a, b) => (Number(a) * 60 + Number(b)) + ' s').replace(/\b(\d):(\d{2})\b/g, (m, a, b) => (Number(a) * 60 + Number(b)) + ' s');
+  const f = new RegExp('(\\d+(?:[.,]\\d+)?)\\s*(?:a|à|-|–|até|e|ou)\\s*(\\d+(?:[.,]\\d+)?)\\s*' + U + '(?![a-z])', 'i').exec(tx); if (f) v = [seg(f[1], f[3]), seg(f[2], f[3])];
+  else { const re = new RegExp('(\\d+(?:[.,]\\d+)?)\\s*' + U + '(?![a-z])', 'gi'); let m; while ((m = re.exec(tx))) v.push(seg(m[1], m[2])); }
+  if (!v.length || v.length > 2 || v.some(x => x < 10 || x > 600)) return null; const a = Math.min(...v), b = Math.max(...v); if (v.length === 2) return { min: a, max: b };
+  if (/\bn[ãa]o\b.*menos de|m[íi]nimo|pelo menos|no m[íi]n/i.test(t)) return { min: a }; if (/m[áa]ximo|no m[áa]x|menos de|\bat[ée]\b|\bn[ãa]o\b.*mais de/i.test(t)) return { max: a }; return { min: a, max: a };
+}
+function ficDescanso(){ const l = ((S.main.custom || {}).notas || []).map(descansoDe).filter(Boolean); return l.length === 1 ? l[0] : null; }
+function descansoFinal(rest, fic){ if (!fic || !segueFicha('descanso')) return rest; const d = descansoDe(fic.obs) || ficDescanso(); if (!d) return rest; return Math.max(d.min || 0, Math.min(d.max || 9999, rest)); }
+const descTxt = d => { const t = x => x < 60 ? x + ' s' : x % 60 ? Math.floor(x / 60) + ' min ' + (x % 60) + ' s' : x / 60 + ' min'; return d.min && d.max ? (d.min === d.max ? t(d.min) : t(d.min) + ' a ' + t(d.max)) : d.min ? 'no mínimo ' + t(d.min) : 'no máximo ' + t(d.max); };
+function cardioPlan(soApp){
   const p = P(); const goal = GOALS[p.objetivo] || GOALS.definir; const prios = (p.prioridades || []).map(k => PRIO[k]).filter(Boolean);
   const fat = p.objetivo === 'emagrecer' || prios.some(x => x.fat); const adj = evalAdjust();
   const lvl = fat ? 'high' : (adj && adj.cardio && p.objetivo !== 'forca' ? adj.cardio : goal.cardio);
   const foco = TEMPO_FOCO[p.tempoFoco] ? p.tempoFoco : 'equil';
   const weekly = Math.round(({low:60, mid:100, high:150}[lvl] || 100) * TEMPO_FOCO[foco].k);
   const free = [6,0,3,2,4,1,5].filter(d => !(p.dias || []).includes(d));
+  const fc = !soApp && segueFicha('cardio') ? ficCardio() : null;
+  if (fc) { /* primeiro nos dias de treino, depois do treino; o que passar disso vai para os dias livres */
+    const L = (p.dias || []).slice().sort((a, b) => a - b); const N = fc.vezes < 0 ? L.length : fc.vezes; const base = { ficha: true, lvl, fat, weekly: fc.min * N };
+    if (N >= L.length) return Object.assign(base, { mode: 'misto', days: free.slice(0, N - L.length).sort((a, b) => a - b), per: N > L.length ? fc.min : 0, after: fc.min });
+    if (free.length >= N) return Object.assign(base, { mode: 'separado', days: free.slice(0, N).sort((a, b) => a - b), per: fc.min, after: 0 });
+    return Object.assign(base, { mode: 'turnos', days: L.slice(0, N), per: fc.min, after: 0 }); }
   let mode = p.cardioMode || 'separado';
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(v / 5) * 5));
   if (mode === 'alternado') {
@@ -1593,8 +1621,8 @@ function cardioPlan(){
   return { mode:'fim', lvl, fat, weekly, days:[], per:0, after:null };
 }
 function cardioRamp(m){ if (cardioFit() > 1 || !m) return m; const w = Math.floor(daysBetween(P().start || today(), today()) / 7); return Math.min(m, 20 + 5 * w); }
-function cardioSummary(){
-  const cp = cardioPlan(); const dn = ds => ds.map(d => DIAS_N[d].slice(0,3).toLowerCase()).join(', ');
+function cardioSummary(soApp){
+  const cp = cardioPlan(soApp); const dn = ds => ds.map(d => DIAS_N[d].slice(0,3).toLowerCase()).join(', ');
   if (cp.mode === 'separado') return cp.days.length + '× ' + cp.per + ' min (' + dn(cp.days) + ')';
   if (cp.mode === 'turnos') return cp.per + ' min em outro horário, nos dias de musculação';
   if (cp.mode === 'alternado') return cp.days.length + '× ' + cp.per + ' min nos dias de cardio (' + dn(cp.days) + ')';
@@ -1832,7 +1860,7 @@ function buildCustom(day, minutes, place, opts, goal, ph, ret, sp){
     const slot = slotOf(e.id) || 'core'; const g = GROUP[slot];
     const warm = minutes >= 45 && !seenG.has(g) && (EX[e.id].type || 'acc') !== 'iso'; seenG.add(g);
     let sets = Math.max(1, Math.min(10, e.sets || 3)); if (ret && ret.sets) sets = Math.max(2, sets + ret.sets);
-    return Object.assign(makeItem(e.id, slot, i, cbGroupsOf(e.id).some(x => foco.has(x)), goal, ph, ret, P().minutos || 45, sets, warm, place, e.reps || e.seg || e.obs || e.aq ? ficDados({}, e) : null), e.orig ? { orig: e.orig } : {});
+    return Object.assign(makeItem(e.id, slot, i, cbGroupsOf(e.id).some(x => foco.has(x)), goal, ph, ret, P().minutos || 45, sets, warm, place, ficDados({}, e)), e.orig ? { orig: e.orig } : {});
   });
   const W = {20:4, 30:5, 45:7, 60:8, 75:10}[minutes] || 7; const cardio = cardioFim(minutes, W);
   const dl = !opts.preview && isDeload(); const rdy = opts.preview ? null : readyToday(); const light = !dl && !!rdy && readyScore(rdy) <= 2;
@@ -1976,7 +2004,7 @@ function ficItem(nome, sp, texto, extra){
 const FIC_PESSOAL = /^\W*(alun[oa]|nome|cliente|professora?|prof|personal|treinador[a]?|instrutor[a]?|cref|idade|peso|altura|imc|sexo|cpf|rg|telefone|tel|cel|celular|whats\w*|e-?mail|data de nasc\w*|nascimento)\b\.?\s*(?::|-|–|\d)/i;
 /* tabelas viram linhas "nome 4x12": usa a ordem das colunas do cabeçalho. Linha que não se encaixa fica como está */
 function ficTabela(txt){
-  let cols = null; const col = c => { const n = fNorm(c); return /^exerc/.test(n) ? 'n' : /^(serie|series|sets?|ser)$/.test(n) ? 's' : /^(rep|reps|repeticao|repeticoes)$/.test(n) ? 'r' : /^(s x r|series x reps?|series x repeticoes|series e repeticoes|series reps?)$/.test(n) ? 'sr' : 'o'; };
+  let cols = null; const col = c => { const n = fNorm(c); return /^exerc/.test(n) ? 'n' : /^(serie|series|sets?|ser)$/.test(n) ? 's' : /^(rep|reps|repeticao|repeticoes)$/.test(n) ? 'r' : /^(s x r|series x reps?|series x repeticoes|series e repeticoes|series reps?)$/.test(n) ? 'sr' : /^(descanso|intervalo|pausa|rest)/.test(n) ? 'd' : 'o'; };
   const parte = l => { const v = l.replace(/^\s*\|/, '').replace(/\|\s*$/, ''); return (v.includes('|') ? v.split('|') : v.includes('\t') ? v.split(/\t+/) : v.trim().split(/\s{2,}/)).map(x => x.trim()); };
   const num = x => /^\d{1,3}(\s*(-|–|a|à|até|\/|,)\s*\d{1,3})*\s*(s|seg|segundos?|min|reps?)?$/i.test(x) || /^(at[ée] a )?falha$/i.test(x);
   const monta = (n, a, b, o) => `${n} ${a}x${b.replace(/\s*reps?$/i, '')}${o.filter(x => x && !/^[-–—]+$/.test(x)).length ? ' ' + o.filter(x => x && !/^[-–—]+$/.test(x)).join(', ') : ''}`;
@@ -1988,7 +2016,7 @@ function ficTabela(txt){
       const t = l.trim().replace(/(\d)\s+(a|à|até|-|–)\s+(\d)/gi, '$1-$3').split(/\s+/); const k = cols.length - 1; if (cols[0] === 'n' && t.length > k && !/\d\s*x\s*\d/i.test(l)) c = [t.slice(0, t.length - k).join(' ')].concat(t.slice(-k)); }
     if (c.length < 2) return l;
     const o = cols && c.length <= cols.length && c.length > 1 ? cols : null;
-    if (o) { const g = k => c[o.indexOf(k)] || ''; const ou = c.filter((x, i) => o[i] === 'o'); if (g('n') && /^\d{1,2}$/.test(g('s')) && num(g('r'))) return monta(g('n'), g('s'), g('r'), ou); if (g('n') && g('sr')) return [g('n'), g('sr')].concat(ou.filter(x => !/^[-–—]+$/.test(x))).join(' '); }
+    if (o) { const g = k => c[o.indexOf(k)] || ''; const ou = c.map((x, i) => o[i] === 'd' && /\d/.test(x) ? 'descanso ' + x : o[i] === 'o' ? x : '').filter(Boolean); if (g('n') && /^\d{1,2}$/.test(g('s')) && num(g('r'))) return monta(g('n'), g('s'), g('r'), ou); if (g('n') && g('sr')) return [g('n'), g('sr')].concat(ou.filter(x => !/^[-–—]+$/.test(x))).join(' '); }
     if (!cols && /\p{L}{3}/u.test(c[0]) && /^\d$/.test(c[1]) && c[2] && num(c[2]) && Number(c[1]) <= 6 && parseInt(c[2], 10) > Number(c[1])) return monta(c[0], c[1], c[2], c.slice(3));
     return c.filter(Boolean).join(' ');
   }).join('\n');
@@ -2234,13 +2262,13 @@ function makeItem(id, slot, i, prio, goal, ph, ret, minutes, sets, warm, place, 
   /* a ficha importada manda nas repetições e no tempo; o app continua cuidando da carga */
   const fr = fic && fic.reps && !ex.tempo ? fic.reps : null; const fs = fic && fic.seg && ex.tempo ? fic.seg : 0; if (fr) reps = fr.slice(); let serie = fr && fic.serie ? fic.serie.slice() : null;
   let target;
-  if (ex.tempo) target = { tempo: (fs || 30) + (L.bonus || 0) };
-  else if (ex.inc === 0) target = { reps: reps[1] + (L.bonus || 0) };
+  if (ex.tempo) target = { tempo: fs || 30 + (L.bonus || 0) };
+  else if (ex.inc === 0) target = { reps: reps[1] + (fr ? 0 : L.bonus || 0) };
   else target = { reps: reps[1] };
   let kg = L.kg != null ? L.kg : null;
   if (kg != null && ret) kg = Math.round(kg * ret.f * 2) / 2;
   let ref = null, teto = false;
-  if (kg != null && ex.inc > 0) { const k2 = pesoAqui(kg, id, place); if (k2 !== kg) { const c = pesoCfg(id, place); teto = !!(c.max && kg > c.max); ref = L.kg; kg = k2; if (teto) { reps = [reps[0] + 4, reps[1] + 5]; target.reps = reps[1]; serie = null; } } }
+  if (kg != null && ex.inc > 0) { const k2 = pesoAqui(kg, id, place); if (k2 !== kg) { const c = pesoCfg(id, place); teto = !!(c.max && kg > c.max) && !fr; ref = L.kg; kg = k2; if (teto) { reps = [reps[0] + 4, reps[1] + 5]; target.reps = reps[1]; serie = null; } } }
   const em = p.objetivo === 'emagrecer';
   let rest = type === 'comp' ? (p.objetivo === 'forca' ? 180 : em ? 90 : 120) : type === 'acc' ? (em ? 60 : 90) : (em ? 45 : 60);
   if (minutes <= 45 && p.objetivo !== 'forca') rest = Math.min(rest, type === 'comp' ? 90 : type === 'acc' ? 60 : 45);
@@ -2257,7 +2285,7 @@ function makeItem(id, slot, i, prio, goal, ph, ret, minutes, sets, warm, place, 
       if (minutes <= 20 && (tech === 'drop' || tech === 'restpause')) tech = 'ultima';
     }
   }
-  if (fr || fs) tech = null;
+  if (fr || fs || (fic && S.main.custom && S.main.custom.origem)) tech = null; rest = descansoFinal(rest, fic);
   return Object.assign({ id, slot, prio, sets, reps, target, kg, rest, tech, warm: !!warm || !!(fic && fic.aq) }, ref != null ? { ref, teto } : {}, fic ? { fic } : {}, serie ? { serie } : {});
 }
 function repsLabel(it){
@@ -3813,6 +3841,7 @@ function renderPlano(){
   const { t, pri } = weeklyTargets(ph);
   return `<div class="stack" style="gap:4px"><h1>Meu plano</h1>
     <p class="small muted">${esc(g.label)} · ${days} dias por semana · ${p.minutos || 45} min${prioNames.length ? ' · prioridades: ' + esc(prioNames.join(' e ')) : ''}</p></div>
+    ${seguirCard()}
     ${plan90(ph)}
     <div class="card"><span style="font-weight:600">Fase atual</span>${curCard}
       <details><summary class="small" style="cursor:pointer;color:var(--accent);font-weight:500;min-height:32px">Entender todas as fases</summary><div class="tl" style="margin-top:10px">${tl}</div>
@@ -3838,19 +3867,31 @@ function renderPlano(){
       <div><span>Bioimpedância (a cada 4 a 8 semanas)</span><span>${(() => { const b = S.evals.filter(x => x.metodo === 'bio').map(x => x.date).sort().pop(); return nxt(b ? addDays(b, 35) : today()); })()}</span></div></div></div>`;
 }
 
+/* a escolha que manda no resto: a própria ficha ou o plano montado pelo app */
+function seguirCard(){
+  const c = S.main.custom; if (!c || !(c.treinos || []).some(t => (t.ex || []).length)) return ''; const on = customOn();
+  const b = (v, a, d, sel) => `<button class="opt" data-a="seguir" data-val="${v}" aria-pressed="${sel}">${a}<span class="d">${d}</span></button>`;
+  return `<div class="card"><span style="font-weight:600">Qual treino você quer seguir?</span><div class="stack" style="gap:6px">${b('ficha', 'Minha ficha', 'Fixa: ' + (c.treinos.length === 1 ? 'o treino fica' : 'os ' + c.treinos.length + ' treinos ficam') + ' como você importou ou montou', on)}${b('app', 'Plano do StillOn', 'Em progressão: o treino evolui em fases, conforme os seus resultados', !on)}</div></div>`;
+}
+function segueCard(k, titulo, ficha, app, extra){
+  const on = segueFicha(k); const b = (v, a, d, sel) => `<button class="opt" data-a="segue" data-g="${k}" data-val="${v}" aria-pressed="${sel}">${a}<span class="d">${esc(d)}</span></button>`;
+  return `<div class="card"><span style="font-weight:600">${titulo}</span><div class="stack" style="gap:6px">${b('ficha', 'Seguir a ficha', ficha, on)}${b('app', 'Seguir o StillOn', app, !on)}</div>${extra || ''}</div>`;
+}
 /* aba Plano de quem usa ficha própria: só o que vale para ela. As fases e divisões do plano automático não aparecem */
 function renderPlanoMeu(x){
-  const p = P(); const c = S.main.custom; const rot = SPLITS.CUSTOM.rot; const n = rot.length; const ds = x.days; const alt = (p.cardioMode || 'separado') === 'alternado';
+  const p = P(); const c = S.main.custom; const rot = SPLITS.CUSTOM.rot; const n = rot.length; const ds = x.days; const alt = modoCardio(p) === 'alternado';
   const di = Math.min(UI.pvDay || 0, n - 1); const w = buildWorkout(p.minutos || 45, mainEnv().id, { ph: x.ph, dayIdx: di, preview: true }); const tot = w.items.reduce((a, it) => a + it.sets, 0);
   const ritmo = n === 1 ? `Você repete o mesmo treino ${ds} vezes por semana.` : ds === n ? `Com ${ds} dias, você completa a ficha toda semana.` : ds > n ? `Com ${ds} dias, você completa a ficha e recomeça na mesma semana.` : `Sua ficha tem ${n} treinos e você escolheu ${ds} ${ds === 1 ? 'dia' : 'dias'} de musculação. A ficha não fecha na semana: o treino seguinte fica para a próxima.`;
+  const fc = ficCardio(); const fd = ficDescanso() || (c.treinos.some(t => (t.ex || []).some(e => descansoDe(e.obs))) ? 1 : null);
   const cardioFicha = (c.notas || []).filter(t => /^cardio:/i.test(t)).map(t => t.replace(/^cardio:\s*/i, '')); const li = (a, b) => `<div style="flex-direction:column;align-items:flex-start;gap:2px"><span style="font-weight:600">${a}</span><span class="muted">${b}</span></div>`;
   return `<div class="stack" style="gap:4px"><h1>Meu plano</h1><p class="small muted">Sua ficha · ${n} ${n === 1 ? 'treino' : 'treinos'} · ${ds} ${ds === 1 ? 'dia' : 'dias'} por semana</p></div>
+    ${seguirCard()}
     <div class="card"><span style="font-weight:600">Em quais dias você treina?</span>
       <div class="grid7">${DIAS.map((l, i) => `<button class="opt c" style="padding:0;min-height:44px" aria-label="${DIAS_N[i]}" data-a="pref" data-g="dia" data-val="${i}" aria-pressed="${(p.dias || []).includes(i)}">${l}</button>`).join('')}</div>
       <p class="small" ${ds < n && n > 1 ? 'style="color:var(--warn)"' : ''}>${ritmo}</p>${alt ? '<p class="small muted">Parte desses dias é de cardio, como está nas suas preferências.</p>' : ''}</div>
     <div class="card"><span style="font-weight:600">Seus treinos</span>
       ${n > 1 ? `<div class="row" style="flex-wrap:wrap;gap:6px">${rot.map((r, i) => `<button class="opt c" style="min-height:44px;min-width:44px;padding:4px 12px" data-a="pvd" data-val="${i}" aria-pressed="${i === di}" aria-label="Treino ${esc(r.k)}">${esc(r.k)}</button>`).join('')}</div>` : ''}
-      <div class="stack" style="gap:2px"><span style="font-weight:600">${esc(w.title)}</span><span class="small muted">${w.items.length} exercícios · ${tot} séries · cerca de ${w.est} min</span></div>
+      <div class="stack" style="gap:2px"><span style="font-weight:600">${esc(w.title)}</span><span class="small muted">${w.items.length} exercícios · ${tot} séries · cerca de ${w.est} min${w.cardio ? ', com ' + w.cardio + ' min de cardio no fim' : ''}</span></div>
       <div class="list small">${w.items.map(it => { const aq = it.fic && it.fic.aq; const ob = [it.orig && EX[it.orig] ? 'No lugar de ' + EX[it.orig].name + ', que não há neste local' : '', aq ? `Aquecimento: ${aq.sets}x${aq.reps}${aq.nota ? ', ' + aq.nota : ''}` : '', it.fic && it.fic.obs].filter(Boolean); return `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(EX[it.id].name)}${ob.length ? `<br><span class="muted" style="font-size:12px">${ob.map(esc).join('<br>')}</span>` : ''}</span><span class="num muted" style="white-space:nowrap;text-align:right">${it.sets}× ${repsLabel(it)}</span></div>`; }).join('')}</div>
       ${w.sem && w.sem.length ? `<p class="small muted">Sem opção em ${esc(envNome(w.place))}: ${esc(w.sem.map(id => EX[id].name).join(', '))}.</p>` : ''}
       <button class="btn sm" data-a="montar">Editar meu treino</button><button class="btn ghost sm" data-a="ficha">Importar outra ficha</button>${S.main.customAnt ? `<button class="link" style="align-self:center;min-height:40px" data-a="ficha-ant">Voltar à ficha anterior</button>` : ''}</div>
@@ -3859,13 +3900,16 @@ function renderPlanoMeu(x){
       <div class="cal">${DIAS.map(l => `<div class="small muted" style="text-align:center;font-size:11px">${l}</div>`).join('')}${x.cells}</div>
       <div class="legend" style="flex-direction:column;gap:4px">${x.legend}</div>
       <div class="legend"><span><i style="background:var(--accent)"></i>Feito</span><span><i style="background:var(--accent-soft)"></i>Planejado</span><span><i style="background:var(--soft)"></i>Não feito</span></div></div>
-    <div class="card"><span style="font-weight:600">Cardio</span>${cardioFicha.length ? `<p class="small">Na sua ficha: ${esc(cardioFicha.join(' · '))}</p>` : ''}<p class="small ${cardioFicha.length ? 'muted' : ''}">No app: ${cardioPlan().mode === 'fim' ? w.cardio + ' min no fim de cada treino' : esc(String(cardioSummary()))}</p><button class="link" style="align-self:flex-start;padding:0;min-height:40px" data-a="tab" data-v="prefs">Ajustar o cardio do app</button></div>
+    ${fc ? segueCard('cardio', 'Cardio', fc.min + ' min, ' + (fc.vezes < 0 ? 'depois de cada treino' : fc.vezes + 'x na semana'), cardioSummary(true) , `<p class="small muted">Agora: ${esc(cardioSummary())}.</p>`) : `<div class="card"><span style="font-weight:600">Cardio</span>${cardioFicha.length ? `<p class="small">Na sua ficha: ${esc(cardioFicha.join(' · '))}</p>` : ''}<p class="small ${cardioFicha.length ? 'muted' : ''}">No app: ${cardioPlan().mode === 'fim' ? w.cardio + ' min no fim de cada treino' : esc(String(cardioSummary()))}</p><button class="link" style="align-self:flex-start;padding:0;min-height:40px" data-a="tab" data-v="prefs">Ajustar o cardio do app</button></div>`}
+    ${fd ? segueCard('descanso', 'Descanso entre as séries', fd === 1 ? 'O tempo que está em cada exercício' : descTxt(fd), 'Calculado para cada exercício e para o seu objetivo') : ''}
+    <div class="card"><span style="font-weight:600">Semana mais leve</span><div class="stack" style="gap:6px">${[['nao', 'Não, manter a ficha sempre igual', ''], ['sim', 'Sim, a cada 5 semanas', 'Menos séries e carga menor por uma semana, para recuperar']].map(([v, a, d]) => `<button class="opt" data-a="segue" data-g="leve" data-val="${v}" aria-pressed="${((c.segue || {}).leve || 'nao') === v}">${a}${d ? `<span class="d">${d}</span>` : ''}</button>`).join('')}</div></div>
     <div class="card"><span style="font-weight:600">Como o app segue a sua ficha</span><div class="list small">
       ${li('Exercícios, séries e repetições', 'São os da sua ficha. Só mudam se você editar.')}
-      ${li('Cargas', 'Sobem quando você completa todas as repetições e ainda sobra força.')}
-      ${li('Semana leve', 'A cada 5 semanas, menos séries e carga menor, para recuperar.')}
+      ${li('Cargas', 'O app sugere subir quando você completa todas as repetições e ainda sobra força.')}
+      ${li('Se você ficar mais de uma semana sem treinar', 'Só a carga vem mais leve na volta.')}
+      ${li('Em um dia ruim', 'Se você disser que está mal antes do treino, ele tira uma série e alivia a carga, só naquele dia.')}
       ${li('Outro local ou pouco tempo', 'O treino do dia se adapta. A ficha continua igual.')}
-      ${li('Descanso', 'O tempo do cronômetro é calculado pelo app.')}</div></div>
+      ${li('Descanso', fd && segueFicha('descanso') ? 'O cronômetro respeita o que está na sua ficha.' : 'O tempo do cronômetro é calculado pelo app.')}</div></div>
     <div class="card"><span style="font-weight:600">Acompanhamento</span><div class="list small">
       <div><span>Check-in semanal</span><span>${x.nxt(x.lastCk ? addDays(x.lastCk, 7) : today())}</span></div>
       <div><span>Peso (2 a 3 vezes por semana)</span><span>${(() => { const lw = allWeights().slice(-1)[0]; return lw && daysBetween(lw[0], today()) < 3 ? 'último em ' + fmtDate(lw[0]) : 'agora'; })()}</span></div></div></div>`;
@@ -3916,7 +3960,7 @@ function readyBox(w){
 function todayType(){
   const p = P(); const dow = new Date().getDay(); const cp = cardioPlan();
   const ov = S.main.dayOverride; if (ov && ov.date === today()) return ov.t;
-  if ((p.cardioMode || 'separado') === 'alternado' && (p.dias || []).includes(dow)) {
+  if (modoCardio(p) === 'alternado' && (p.dias || []).includes(dow)) {
     const last = S.sessions.filter(x => x.date < today()).map(x => [x.date, 'lift']).concat(cardiosC().filter(x => x.date < today() && !S.sessions.some(y => y.date === x.date)).map(x => [x.date, 'cardio'])).sort((a, b) => a[0].localeCompare(b[0])).pop();
     if (last && daysBetween(last[0], today()) <= 3) return last[1] === 'lift' ? 'cardio' : 'lift';
   }
@@ -3924,7 +3968,7 @@ function todayType(){
   return cp.days.includes(dow) ? 'cardio' : 'free';
 }
 function weekTypes(sunKey){
-  const p = P(); const alt = (p.cardioMode || 'separado') === 'alternado'; const cp = cardioPlan(); const out = {};
+  const p = P(); const alt = modoCardio(p) === 'alternado'; const cp = cardioPlan(); const out = {};
   let next = null;
   for (let i = 0; i < 7; i++) {
     const k = addDays(sunKey, i), dow = parseYmd(k).getDay();
@@ -4019,9 +4063,9 @@ function renderPrefs(){
     ['prioridades','Prioridades', (p.prioridades || []).map(k => PRIO[k] && PRIO[k].label).filter(Boolean).join(' e ') || 'Nenhuma', () => `<span class="small muted">Até 2.</span><div class="grid2">${Object.keys(PRIO).map(k => pick('prio',k,PRIO[k].label,(p.prioridades||[]).includes(k))).join('')}</div>`],
     ['dias','Dias de treino', (p.dias || []).map(i => DIAS_N[i].slice(0,3)).join(', '), () => `<div class="grid7">${DIAS.map((l,i) => `<button class="opt c" style="padding:0;min-height:44px" aria-label="${DIAS_N[i]}" data-a="pref" data-g="dia" data-val="${i}" aria-pressed="${(p.dias||[]).includes(i)}">${l}</button>`).join('')}</div>`],
     ['minutos','Tempo por treino', (p.minutos || 45) + ' min', () => `<div class="grid4">${[30,45,60,75].map(m => pick('minutos',m,m===75?'75+':m+' min',(p.minutos||45)===m,'c')).join('')}</div>`],
-    ['cardio','Cardio', (CARDIO_MODES[p.cardioMode || 'separado'] || {}).label, () => `<div class="stack" style="gap:6px">${Object.entries(CARDIO_MODES).map(([k,m]) => pick('cardioMode',k,m.label,(p.cardioMode||'separado')===k)).join('')}</div>`],
+    ['cardio','Cardio', modoCardio(p) === 'ficha' ? 'O da sua ficha' : (CARDIO_MODES[p.cardioMode || 'separado'] || {}).label, () => `${modoCardio(p) === 'ficha' ? '<p class="small muted">Agora vale o cardio da sua ficha. Para usar uma opção daqui, escolha "Seguir o StillOn" na aba Plano.</p>' : ''}<div class="stack" style="gap:6px">${Object.entries(CARDIO_MODES).map(([k,m]) => pick('cardioMode',k,m.label,(p.cardioMode||'separado')===k)).join('')}</div>`],
     ['metaPassos','Meta de passos', (p.metaPassos || 7000).toLocaleString('pt-BR') + ' por dia', () => `<div class="grid4">${[5000,7000,8000,10000].map(m => pick('metaPassos', m, (m/1000) + ' mil', (p.metaPassos || 7000) === m, 'c')).join('')}</div><span class="small muted">Para a saúde, de 7 a 10 mil passos por dia trazem a maior parte do benefício.</span>`],
-    ['divisao','Divisão do treino', p.divisao && p.divisao !== 'auto' ? ({FB:'Full body', UL:'Superior e inferior', AB:'AB', ABC:'ABC', ABCD:'ABCD'})[p.divisao] : 'Automática', () => { const n = liftDias().length || 3; const note = { auto:'O app escolhe pela fase e pelos dias: full body no começo e divisão quando você evolui.', FB:'Corpo todo em cada treino. Bom para 2 a 4 dias por semana.', UL:'Superior e inferior alternados. Ideal com 4 dias.', AB:'A parte de cima (peito, costas, ombros e braços) · B pernas e glúteos. Ideal com 2 ou 4 dias, para cada parte aparecer 1 ou 2 vezes por semana.', ABC:'A peito, ombros e tríceps · B costas, bíceps e posterior · C pernas e glúteos. Ideal com 3 ou 6 dias, para fechar o ciclo na semana.', ABCD:'A peito e tríceps · B costas e bíceps · C quadríceps e panturrilha · D glúteos, posterior e ombros. Ideal com 4 ou 5 dias.' }[p.divisao || 'auto'];
+    ['divisao','Divisão do treino', customOn() ? 'A da sua ficha' : p.divisao && p.divisao !== 'auto' ? ({FB:'Full body', UL:'Superior e inferior', AB:'AB', ABC:'ABC', ABCD:'ABCD'})[p.divisao] : 'Automática', () => { const n = liftDias().length || 3; const note = { auto:'O app escolhe pela fase e pelos dias: full body no começo e divisão quando você evolui.', FB:'Corpo todo em cada treino. Bom para 2 a 4 dias por semana.', UL:'Superior e inferior alternados. Ideal com 4 dias.', AB:'A parte de cima (peito, costas, ombros e braços) · B pernas e glúteos. Ideal com 2 ou 4 dias, para cada parte aparecer 1 ou 2 vezes por semana.', ABC:'A peito, ombros e tríceps · B costas, bíceps e posterior · C pernas e glúteos. Ideal com 3 ou 6 dias, para fechar o ciclo na semana.', ABCD:'A peito e tríceps · B costas e bíceps · C quadríceps e panturrilha · D glúteos, posterior e ombros. Ideal com 4 ou 5 dias.' }[p.divisao || 'auto'];
       return `<div class="stack" style="gap:6px">${[['auto','Automática (recomendada)'],['FB','Full body'],['AB','AB'],['ABC','ABC'],['ABCD','ABCD']].concat(p.divisao === 'UL' ? [['UL','Superior e inferior']] : []).map(([k,l]) => pick('divisao', k, l, (p.divisao || 'auto') === k)).join('')}</div><span class="small muted">${esc(note)}</span>${(() => { const k = p.divisao; const per = { AB: n / 2, ABC: n / 3, ABCD: n / 4 }[k]; if (!per) return ''; if (per < 1) return `<span class="small" style="color:var(--warn)">Com ${n} ${n === 1 ? 'dia' : 'dias'} de musculação, o ciclo ${k} não fecha na semana: cada parte do corpo é treinada menos de uma vez por semana. Escolha mais dias ou uma divisão com menos treinos.</span>`; if (per < 2 && (k === 'ABC' || k === 'ABCD')) return `<span class="small muted">Com ${n} dias, cada parte é treinada cerca de ${per === 1 ? '1 vez' : fmtNum(Math.round(per * 10) / 10) + ' vezes'} por semana. Funciona, mas a pesquisa mostra resultado um pouco melhor treinando cada músculo 2 vezes por semana.</span>`; return ''; })()}${phase().name === 'Adaptação' && p.divisao && p.divisao !== 'auto' ? '<span class="small muted">Durante a adaptação o treino continua full body; a divisão escolhida começa na fase base.</span>' : ''}`; }],
     ['tempoFoco','Divisão do tempo', (TEMPO_FOCO[p.tempoFoco] || TEMPO_FOCO.equil).label, () => { const m = p.minutos || 45; const opts = Object.entries(TEMPO_FOCO).map(([k, t]) => pick('tempoFoco', k, t.label, (p.tempoFoco || 'equil') === k)).join('');
       const wk = buildWorkout(m, mainEnv().id, { preview: true }); const mus = m - wk.warm - wk.cardio;
@@ -4214,10 +4258,12 @@ document.addEventListener('click', async ev => {
     if (a === 'cb-tog') { const k = t.ex.findIndex(e => e.id === val); if (k >= 0) t.ex.splice(k, 1); else t.ex.push({ id: val, sets: 3 }); render(); return; }
     if (a === 'cb-save') { const ok = cb.treinos.filter(x => x.ex.length); if (!ok.length) { toast('Adicione pelo menos um exercício.'); return; } STATS.track('treino_montado', { treinos: ok.length, foco: (cb.foco || []).join(',') });
       const vaz = cb.treinos.length - ok.length; cb.treinos = ok; cb.treinos.forEach((x, i) => { x.k = TK[i]; });
-      S.main.custom = { ativo: true, foco: cb.foco, notas: (S.main.custom && S.main.custom.notas) || [], treinos: cb.treinos.map(x => ({ k: x.k, nome: x.nome, ex: x.ex.map(e => ficDados({ id: e.id, sets: e.sets || 3 }, e)) })), desde: today() };
+      S.main.custom = { ativo: true, foco: cb.foco, ...(S.main.custom && S.main.custom.origem ? { origem: S.main.custom.origem } : {}), notas: (S.main.custom && S.main.custom.notas) || [], segue: (S.main.custom && S.main.custom.segue) || {}, treinos: cb.treinos.map(x => ({ k: x.k, nome: x.nome, ex: x.ex.map(e => ficDados({ id: e.id, sets: e.sets || 3 }, e)) })), desde: today() };
       saveMain(); UI.cb = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Treino salvo. A partir de agora, o app usa o seu treino.' + (vaz ? ' Treinos vazios foram removidos.' : '')); return; }
     if (a === 'cb-auto') { if (S.main.custom) S.main.custom.ativo = false; saveMain(); UI.cb = null; UI.view = 'plano'; render(); toast('Voltou ao treino montado pelo app. O seu fica guardado.'); return; }
   }
+  if (a === 'seguir' && S.main.custom) { S.main.custom.ativo = val === 'ficha'; UI.pvDay = 0; saveMain(); render(); toast(val === 'ficha' ? 'Pronto: o app segue a sua ficha.' : 'Pronto: o app monta o treino. Sua ficha fica guardada.'); return; }
+  if (a === 'segue' && S.main.custom) { S.main.custom.segue = Object.assign({}, S.main.custom.segue, { [el.dataset.g]: val }); saveMain(); render(); return; }
   if (a === 'ficha') { openFicha(); return; }
   if (a && a.startsWith('fi-') && UI.fic) { ficClick(a, el); return; }
   if (a === 'ficha-ant' && S.main.customAnt) { const x = S.main.custom; S.main.custom = Object.assign(S.main.customAnt, { ativo: true }); if (x && (x.treinos || []).length) S.main.customAnt = x; else delete S.main.customAnt; saveMain(); render(); toast('Pronto: o app voltou a usar a ficha anterior. A outra fica guardada.'); return; }
