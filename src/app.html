@@ -1832,7 +1832,7 @@ function buildCustom(day, minutes, place, opts, goal, ph, ret, sp){
     const slot = slotOf(e.id) || 'core'; const g = GROUP[slot];
     const warm = minutes >= 45 && !seenG.has(g) && (EX[e.id].type || 'acc') !== 'iso'; seenG.add(g);
     let sets = Math.max(1, Math.min(10, e.sets || 3)); if (ret && ret.sets) sets = Math.max(2, sets + ret.sets);
-    return Object.assign(makeItem(e.id, slot, i, cbGroupsOf(e.id).some(x => foco.has(x)), goal, ph, ret, P().minutos || 45, sets, warm, place, e.reps || e.seg || e.obs ? ficDados({}, e) : null), e.orig ? { orig: e.orig } : {});
+    return Object.assign(makeItem(e.id, slot, i, cbGroupsOf(e.id).some(x => foco.has(x)), goal, ph, ret, P().minutos || 45, sets, warm, place, e.reps || e.seg || e.obs || e.aq ? ficDados({}, e) : null), e.orig ? { orig: e.orig } : {});
   });
   const W = {20:4, 30:5, 45:7, 60:8, 75:10}[minutes] || 7; const cardio = cardioFim(minutes, W);
   const dl = !opts.preview && isDeload(); const rdy = opts.preview ? null : readyToday(); const light = !dl && !!rdy && readyScore(rdy) <= 2;
@@ -1889,7 +1889,7 @@ const FIC_AMB = {
   'rosca':['rosca_barra','rosca_direta_halteres','rosca_cabo'], 'rosca direta':['rosca_barra','rosca_barra_w','rosca_direta_halteres'], 'biceps':['rosca_barra','rosca_direta_halteres','rosca_cabo'], 'triceps':['triceps_polia','triceps_corda','triceps_testa'],
   'remada':['remada_baixa','remada_articulada','remada_curvada_barra'], 'desenvolvimento':['desenvolvimento_halteres','desenvolvimento_maquina','desenvolvimento_barra'], 'desenvolvimento ombro':['desenvolvimento_halteres','desenvolvimento_maquina'], 'desenvolvimento ombros':['desenvolvimento_halteres','desenvolvimento_maquina'],
   'elevacao pelvica':['elevacao_quadril_barra','elevacao_pelvica_maquina','hip_thrust_smith'], 'elevacao quadril':['elevacao_quadril_barra','elevacao_pelvica_maquina','ponte_gluteo'], 'hip thrust':['elevacao_quadril_barra','elevacao_pelvica_maquina','hip_thrust_smith'], 'pelvica':['elevacao_quadril_barra','elevacao_pelvica_maquina'],
-  'flexora':['mesa_flexora','cadeira_flexora','flexora_em_pe'], 'afundo':['afundo','afundo_reverso','passada'], 'afundo halteres':['afundo','afundo_reverso','passada'], 'avanco':['afundo','passada','afundo_reverso'], 'coice':['gluteo_cabo','gluteo_maquina','gluteo_4apoios_caneleira'], 'gluteo':['gluteo_cabo','gluteo_maquina','gluteo_4apoios'], 'crucifixo':['crucifixo_halteres','crucifixo_maquina'], 'panturrilha':['panturrilha_maquina','panturrilha_pe','panturrilha_sentado'], 'gemeos':['panturrilha_maquina','panturrilha_pe','panturrilha_sentado'], 'paralela':['paralelas_peito','paralelas_triceps','paralelas_graviton'], 'paralelas':['paralelas_peito','paralelas_triceps','paralelas_graviton'], 'mergulho':['paralelas_peito','paralelas_triceps','triceps_banco'], 'abducao':['abducao_cabo','abducao_deitado','cadeira_abdutora'], 'ombro':['desenvolvimento_halteres','desenvolvimento_maquina','elevacao_lateral']
+  'flexora':['mesa_flexora','cadeira_flexora','flexora_em_pe'], 'afundo':['afundo','afundo_reverso','passada'], 'afundo halteres':['afundo','afundo_reverso','passada'], 'avanco':['afundo','passada','afundo_reverso'], 'coice':['gluteo_cabo','gluteo_maquina','gluteo_4apoios_caneleira'], 'gluteo coice':['gluteo_cabo','gluteo_maquina','gluteo_4apoios_caneleira'], 'triceps pulley barra w':['triceps_polia','triceps_barra_v'], 'triceps testa corda':['triceps_testa_polia','triceps_testa','triceps_corda'], 'triceps pulley unilateral supinado':['triceps_unilateral','triceps_polia_inverso'], 'abdominal supra banco declinado':['abdominal_supra','abdominal_supra_pernas_elevadas'], 'gluteo':['gluteo_cabo','gluteo_maquina','gluteo_4apoios'], 'crucifixo':['crucifixo_halteres','crucifixo_maquina'], 'panturrilha':['panturrilha_maquina','panturrilha_pe','panturrilha_sentado'], 'gemeos':['panturrilha_maquina','panturrilha_pe','panturrilha_sentado'], 'paralela':['paralelas_peito','paralelas_triceps','paralelas_graviton'], 'paralelas':['paralelas_peito','paralelas_triceps','paralelas_graviton'], 'mergulho':['paralelas_peito','paralelas_triceps','triceps_banco'], 'abducao':['abducao_cabo','abducao_deitado','cadeira_abdutora'], 'ombro':['desenvolvimento_halteres','desenvolvimento_maquina','elevacao_lateral']
 };
 const FIC_STOP = new Set('de do da dos das no na nos nas com e o a os as em para por pra ao aparelho exercicio c'.split(' '));
 const FIC_SYN = { halter:'halteres', dumbbell:'halteres', dumbbells:'halteres', hbl:'halteres', hbc:'barra', maq:'maquina', unil:'unilateral', uni:'unilateral', inc:'inclinado', incl:'inclinado', dec:'declinado', desenv:'desenvolvimento', des:'desenvolvimento', elev:'elevacao', lat:'lateral', front:'frontal', abd:'abdominal', abdominais:'abdominal', agach:'agachamento', agacho:'agachamento', pant:'panturrilha', panturrilhas:'panturrilha', gluteos:'gluteo', tric:'triceps', bic:'biceps', polley:'pulley', puley:'pulley', pully:'pulley', roldana:'polia', smith:'smith', smit:'smith', smyth:'smith', esmith:'smith', graus:'', barrado:'barra', pes:'pes', extensor:'extensora', flexor:'flexora', invertida:'invertido', bulgara:'bulgaro', gemeo:'gemeos', triceos:'triceps', cross:'cross' };
@@ -1927,7 +1927,19 @@ function ficReps(txt, un){
   if (ns.length > 2 || (ns.length === 2 && ns[0] > ns[1])) return { reps: [Math.min(...ns), Math.max(...ns)], serie: ns.slice(0, 10) };
   return { reps: [ns[0], ns[ns.length - 1]] };
 }
+/* lê todas as marcações da linha. "2x20 (aquecimento) + 5x8" → treino 5x8 e aquecimento 2x20; "2x10 + 2x8" → 10/10/8/8 */
 function ficSpec(l){
+  const a = ficSpec1(l); if (!a) return null; const v = [a]; let f = a.f, x;
+  while ((x = FIC_RE.test(l.slice(f)) ? ficSpec1(l.slice(f)) : null)) { x.i += f; x.f += f; v.push(x); f = x.f; }
+  const aq = /aquec|warm ?up/i; const seg = v.map((x, i) => l.slice(x.f, i + 1 < v.length ? v[i + 1].i : l.length)); const quente = v.map((x, i) => aq.test(seg[i]) || (aq.test(l.slice(i ? v[i - 1].f : 0, x.i)) && !(i && aq.test(seg[i - 1]))));
+  if (v.length === 1 || quente.every(Boolean)) return v.length === 1 ? a : Object.assign({}, a, { f: a.f });
+  const t = v.filter((x, i) => !quente[i]); const q = v.filter((x, i) => quente[i]); const o = Object.assign({}, t[0], { i: v[0].i, f: v[v.length - 1].f });
+  if (t.length > 1) { if (t.every(x => x.sets && x.reps && !x.serie && x.reps[0] === x.reps[1])) { o.serie = t.flatMap(x => Array(x.sets).fill(x.reps[0])); o.sets = o.serie.length; o.reps = [Math.min(...o.serie), Math.max(...o.serie)]; } else o.ruim = true; }
+  if (q.length && q[0].sets && q[0].reps) o.aq = { sets: Math.min(5, q[0].sets), reps: q[0].reps[1] };
+  const ob = seg.slice(0, -1).map(x => x.replace(/^[\s+(]+|[\s+)]+$/g, '').replace(/[,;]?\s*(?:apenas|só|somente)?\s*(?:para\s+)?aquecimento/i, '').trim()).filter(x => /\p{L}/u.test(x)); if (ob.length) { if (o.aq) o.aq.nota = ob.join(', ').slice(0, 60); else o.nota = ob.join(' · '); }
+  return o;
+}
+function ficSpec1(l){
   let m = FIC_RE.exec(l);
   if (m) { const s = Number(m[1]); const r = m[4] ? { falha: true } : ficReps(m[2], m[3]); return Object.assign({ sets: s, i: m.index, f: m.index + m[0].length }, r); }
   const a = FIC_RE_SER.exec(l), b = FIC_RE_REPS.exec(l);
@@ -1936,31 +1948,41 @@ function ficSpec(l){
 }
 const FIC_DIA = 'segunda|ter[çc]a|quarta|quinta|sexta|s[áa]bado|domingo|seg|ter|qua|qui|sex|sab|dom';
 const FIC_GRUPO = new Set('peito peitoral costas dorsal ombro ombros deltoide biceps triceps perna pernas gluteo gluteos posterior posteriores quadriceps panturrilha abdomen abdominal core inferior inferiores superior superiores membros braco bracos coxa coxas full body corpo todo cardio push pull legs lombar trapezio antebraco completo foco'.split(' '));
+const FIC_FREQ = /(\d)\s*x\s*(?:na|por|\/)\s*semana/i;
+const FIC_EXTRA = /conclusiv|finaliza[çc]|complementar|\bextras?\b/i;
 function ficCab(l){
-  let m = new RegExp('^(?:treino|ficha|dia|s[ée]rie|divis[ãa]o|workout)\\s*[:\\-–]?\\s*(?:n[ºo°.]?\\s*)?([A-Ga-g]|[1-7])(?![a-zà-ú0-9])\\s*(.*)$', 'i').exec(l);
+  const k = /^§(\d) (.*)$/.exec(l); if (k) { if (ficSpec(k[2])) return null; const n = k[2].replace(/^treino\b\s*[-–:]?\s*/i, ''); const fr = FIC_FREQ.exec(n); return { nome: fr ? n.slice(0, fr.index) : n, freq: fr ? fr[0] : '' }; }
+  let m = /^treino\s*[-–:]\s*(.+)$/i.exec(l); if (m && !ficSpec(l) && ficToks(m[1]).every(w => FIC_GRUPO.has(w))) return { nome: m[1] };
+  m = new RegExp('^(?:treino|ficha|dia|s[ée]rie|divis[ãa]o|workout)\\s*[:\\-–]?\\s*(?:n[ºo°.]?\\s*)?([A-Ga-g]|[1-7])(?![a-zà-ú0-9])\\s*(.*)$', 'i').exec(l);
   if (m && !ficSpec(l)) return { nome: m[2] };
   m = /^([A-G])\s*(?:[-–—:).]|\s)\s*(.*)$/.exec(l); if (m && !ficSpec(l) && (!m[2] || ficToks(m[2]).every(w => FIC_GRUPO.has(w)))) return { nome: m[2] };
   if (/^[A-G]$/.test(l)) return { nome: '' };
   m = new RegExp('^(?:' + FIC_DIA + ')(?:[- ]?feira)?(?:\\s*(?:e|\\/|,)\\s*(?:' + FIC_DIA + ')(?:[- ]?feira)?)*\\s*(?:[-–—:(]\\s*(.*))?$', 'i').exec(l);
   if (m && !ficSpec(l)) return { nome: (m[1] || '').replace(/\)$/, '') || l.replace(/[:\-–—\s]+$/, '').toLowerCase().replace(/^./, x => x.toUpperCase()) };
-  const t = ficToks(l); if (t.length && t.length <= 6 && t.every(w => FIC_GRUPO.has(w)) && (t.length > 1 || !/^(abdominal|panturrilha|triceps|biceps|gluteo|lombar)$/.test(t[0]) || /:$/.test(l)) && !ficSpec(l)) return { nome: l.replace(/:$/, ''), grupo: true };
+  const t = ficToks(l); if (t.length && t.length <= 6 && t.every(w => FIC_GRUPO.has(w)) && t[0] !== 'cardio' && (t.length > 1 || !/^(abdominal|panturrilha|triceps|biceps|gluteo|lombar)$/.test(t[0]) || /:$/.test(l)) && !ficSpec(l)) return { nome: l.replace(/:$/, ''), grupo: true };
   m = /^treino\s+(?:de\s+)?(.+)$/i.exec(l); if (m && !ficSpec(l) && ficToks(m[1]).length && ficToks(m[1]).every(w => FIC_GRUPO.has(w))) return { nome: m[1] };
   return null;
 }
-const ficLimpa = l => l.replace(/^\s*\[?\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?[^:\n]{1,40}:\s?/, '').replace(/[\u200e\u200f\u2060\ufe0f]/g, '').replace(/[\p{Extended_Pictographic}]/gu, ' ').replace(/[*_~`]{1,3}(?=\S)|(?<=\S)[*_~`]{1,3}(?=\s|$|[:,.])/g, '').replace(/^\s*(?:[-–—•·▪►✓✔>○●]+\s*)+/, '').replace(/^\s*\d{1,2}\s*(?:[).ºª°]|\s[-–]|-\s)\s*(?=\S)/, '').replace(/\s+/g, ' ').trim();
+const ficLimpa = l => l.replace(/^\s*\[?\d{1,2}\/\d{1,2}\/\d{2,4},?\s+\d{1,2}:\d{2}(?::\d{2})?\]?\s*(?:-\s*)?[^:\n]{1,40}:\s?/, '').replace(/^[^\p{L}\d]*([1-7])\ufe0f?\u20e3\s*/u, '§$1 ').replace(/\u200d/g, '').replace(/(\p{L}[^*\n]*?)\*([^*\n]*\p{L}[^*\n]*)\*/gu, (m, a, b) => /\d\s*x\s*\d/i.test(b) || /^[^\p{L}]*$/u.test(a) ? a + b : a + '(' + b.trim() + ')').replace(/[\u200e\u200f\u2060\ufe0f]/g, '').replace(/[\p{Extended_Pictographic}]/gu, ' ').replace(/[*_~`]{1,3}(?=\S)|(?<=\S)[*_~`]{1,3}(?=\s|$|[:,.])/g, '').replace(/^\s*(?:[-–—•·▪►✓✔>○●]+\s*)+/, '').replace(/^\s*\d{1,2}\s*(?:[).ºª°]|\s[-–]|-\s)\s*(?=\S)/, '').replace(/\s+/g, ' ').trim();
 const ficPonta = t => t.replace(/^[\s\-–—:;,.|()=]+|[\s\-–—:;,.|(=]+$/g, '').trim();
 function ficItem(nome, sp, texto, extra){
   const a = ficAcha(nome); const it = { texto, nome, id: a.id, op: a.op, certo: a.certo, sets: null, obs: extra || '' }; sp = sp || {};
   if (sp.sets != null) { if (sp.sets >= 1 && sp.sets <= 10) it.sets = sp.sets; else it.setsRuim = true; }
-  ['reps','serie','seg'].forEach(k => { if (sp[k]) it[k] = sp[k]; }); if (sp.falha) it.obs = [it.obs, 'até a falha'].filter(Boolean).join(' · '); if (sp.ruim) it.repsRuim = true;
+  ['reps','serie','seg'].forEach(k => { if (sp[k]) it[k] = sp[k]; }); if (sp.falha) it.obs = [it.obs, 'até a falha'].filter(Boolean).join(' · '); if (sp.ruim) it.repsRuim = true; if (sp.aq) it.aq = sp.aq; if (sp.nota) it.obs = [sp.nota, it.obs].filter(Boolean).join(' · ');
   if (it.serie && it.sets && it.serie.length !== it.sets) it.serieDif = true;
   return it;
 }
 function ficLer(txt){
-  const out = { treinos: [], resto: [] }; let t = null, ult = null; const novo = nome => { t = { nome: (nome || '').trim().slice(0, 32), itens: [] }; out.treinos.push(t); ult = null; };
+  const out = { treinos: [], resto: [] }; let t = null, ult = null, sec = '', freq = ''; const novo = nome => { t = { nome: (nome || '').trim().slice(0, 40), itens: [] }; out.treinos.push(t); ult = null; };
   String(txt || '').slice(0, 20000).split(/\r?\n/).forEach(raw => {
-    const l = ficLimpa(raw); if (!l || /^[\W_]+$/.test(l)) return;
-    const c = ficCab(l);
+    let l = ficLimpa(raw); if (!l || /^[\W_]+$/.test(l)) return;
+    if (!out.treinos.length && /\b(treino|ficha)\b/i.test(l) && /\d{1,2}\/\d{1,2}(\/\d{2,4})?/.test(l) && !ficSpec(l)) return; /* título com nome e data */
+    if (/^c[áa]rdio\s*:?$/i.test(l)) { sec = 'cardio'; ult = null; return; }
+    if (/^(conclus[õoãa]+(es|o)?|observa[çc][õoãa]+(es|o)?|obs|notas?)\s*:?$/i.test(l)) { sec = 'notas'; ult = null; return; }
+    if (FIC_EXTRA.test(l) && /treino|exerc|:$/i.test(l) && !ficSpec(l) && ficToks(l).length <= 4) { novo(l.replace(/:$/, '')); t.extra = true; sec = 'extra'; freq = ''; return; }
+    const c = ficCab(l); if (c && sec === 'extra' && l[0] === '§') { freq = c.freq || ''; return; } if (c) sec = '';
+    l = l.replace(/^§\d /, '');
+    if (sec === 'cardio' && !ficSpec(l)) { out.resto.push('Cardio: ' + l.replace(/[()]/g, '')); return; } if (sec === 'notas' && !ficSpec(l)) { out.resto.push(l); return; }
     if (c) { if (c.grupo && t && !t.itens.length && !t.nome) { t.nome = ficPonta(c.nome).slice(0, 32); return; } if (c.grupo && t && !t.itens.length) return; novo(ficPonta(c.nome || '')); return; }
     const sp = ficSpec(l);
     if (sp) {
@@ -1971,7 +1993,7 @@ function ficLer(txt){
       const par = /(?<!\()\s\+\s|\bconjugado com\b/i; const ps = nome.split(par).map(ficPonta).filter(Boolean);
       if (ps.length === 2 && ps.every(x => { const a = ficAcha(x); return a.id || a.op.length; })) { ps.forEach((x, i) => { ult = ficItem(x, sp, l, [resto, 'conjugado com ' + ps[1 - i].toLowerCase()].filter(Boolean).join(' · ')); t.itens.push(ult); }); return; }
       const pr = /^(.*?)\s*\(([^)]*)\)\s*$/.exec(nome); let ob = resto; if (pr && pr[1] && !ficAcha(nome).certo) { if (ficAcha(pr[1]).certo || !ficAcha(pr[1] + ' ' + pr[2]).certo) { nome = pr[1]; ob = [pr[2], resto].filter(Boolean).join(' · '); } }
-      ult = ficItem(nome, sp, l, ob.slice(0, 120)); t.itens.push(ult); return;
+      ult = ficFreq(ficItem(nome, sp, l, ob.replace(/^\(|\)$/g, '').slice(0, 120)), freq); t.itens.push(ult); return;
     }
     const a = ficAcha(l.replace(/\([^)]*\)/g, ' ')); const tk = ficToks(l); const curto = a.certo || (tk.length <= 5 && tk.filter(w => ficIndex().conhece(w)).length >= tk.length / 2);
     if (curto && (a.certo || a.op.length) && !/^(bom dia|boa tarde|boa noite|obs|observa|descans|interval|aquec|along|data|nome|objetivo|aluno|professor|inicio|in[ií]cio)/i.test(l)) { if (!t) novo(''); ult = ficItem(ficPonta(l), null, l, ''); t.itens.push(ult); return; }
@@ -1980,24 +2002,30 @@ function ficLer(txt){
   });
   out.treinos = out.treinos.filter(x => x.itens.length); return out;
 }
+const ficFreq = (it, fr) => { if (fr && !it.freq) it.freq = fr; return it; };
 /* resposta do servidor (foto) → o mesmo formato da leitura por texto. Nada do que veio de fora entra sem passar por aqui */
 function ficDeFoto(j){
   const s = (v, n) => typeof v === 'string' ? v.slice(0, n) : ''; const out = { treinos: [], resto: (Array.isArray(j && j.resto) ? j.resto : []).slice(0, 40).map(x => s(x, 160)).filter(Boolean) };
   (Array.isArray(j && j.treinos) ? j.treinos : []).slice(0, 7).forEach(t => { const itens = (Array.isArray(t && t.itens) ? t.itens : []).slice(0, 30).filter(x => x && s(x.nome, 80).trim()).map(x => {
       const n = Number.isInteger(x.series) ? x.series : null; const r = s(x.repeticoes, 40).trim(); let sp = { sets: n };
       if (r) { if (/falha|m[áa]x/i.test(r)) sp.falha = true; else { const m = new RegExp('^\\s*(' + FIC_NUM + ')\\s*(s|seg|segundos?|min|minutos?|"|\'\')?', 'i').exec(r); if (m) Object.assign(sp, ficReps(m[1], m[2])); else sp.ruim = true; } }
+      /* conferência local: se a linha copiada traz aquecimento, vale a leitura do app */
+      const loc = ficSpec(ficLimpa(s(x.texto, 160))); if (loc && loc.aq) sp = loc;
       const it = ficItem(s(x.nome, 80).trim(), sp, s(x.texto, 160) || s(x.nome, 80), s(x.obs, 120)); if (x.duvida) { it.ilegivel = true; it.certo = false; if (it.id) { it.op = [it.id]; it.id = null; } } return it; });
-    if (itens.length) out.treinos.push({ nome: s(t.nome, 32).trim(), itens }); });
+    itens.forEach(it => { const m = FIC_FREQ.exec(it.obs); if (m) ficFreq(it, m[0]); });
+    if (itens.length) out.treinos.push({ nome: s(t.nome, 40).trim(), itens, extra: FIC_EXTRA.test(s(t.nome, 60)) }); });
   return out;
 }
-const ficPend = it => !it.id || it.sets == null || !!it.repsRuim || !!it.serieDif;
+const ficPend = it => (it.extra && !(it.em || []).length) || !it.id || it.sets == null || !!it.repsRuim || !!it.serieDif;
 const ficRepsTxt = it => it.seg ? it.seg + ' s' : it.serie ? it.serie.join('/') : it.reps ? (it.reps[0] === it.reps[1] ? String(it.reps[0]) : it.reps[0] + '-' + it.reps[1]) : '';
 function openFicha(){ UI.fic = { passo: 'entrada', txt: '', treinos: [], resto: [] }; UI.view = 'ficha'; window.scrollTo(0, 0); render(); }
 /* com ?foto=teste no endereço, a leitura por foto aparece só para quem abriu esse link */
 function iaUrl(){ const c = window.APP_CONFIG || {}; const u = c.aiEndpoint || (/[?&]foto=teste(&|$)/.test(location.search) ? c.aiTeste : null); return typeof u === 'string' && /^https:\/\/|^http:\/\/localhost[:/]/.test(u) ? u.replace(/\/+$/, '') : null; }
 function ficRecebe(r, foto){
   const f = UI.fic; if (!r.treinos.length) { f.erro = foto ? 'Não encontrei exercícios nessa foto. Tente de novo com a ficha inteira, reta e com boa luz, ou cole o texto.' : 'Não encontrei exercícios nesse texto. Escreva um exercício por linha, por exemplo: Leg press 4x12.'; render(); return; }
-  f.erro = ''; const cabe = 7 - f.treinos.length; if (r.treinos.length > cabe) f.sobrou = (f.sobrou || 0) + r.treinos.length - cabe; f.treinos = f.treinos.concat(r.treinos.slice(0, cabe)); f.resto = f.resto.concat(r.resto); f.passo = 'revisao'; f.foto = f.foto || foto; window.scrollTo(0, 0); render();
+  f.erro = ''; r.treinos.forEach(t => t.itens.forEach(it => { if (t.extra) { it.extra = true; it.em = []; } })); const ex = r.treinos.filter(t => t.extra); r.treinos = r.treinos.filter(t => !t.extra);
+  if (!r.treinos.length && !f.treinos.length) { r.treinos = ex.map(t => { t.extra = false; t.itens.forEach(it => { it.extra = false; }); return t; }); } else { const e0 = f.treinos.find(t => t.extra); if (e0) { f.treinos = f.treinos.filter(t => t !== e0); ex.unshift(e0); } }
+  const cabe = 7 - f.treinos.length; if (r.treinos.length > cabe) f.sobrou = (f.sobrou || 0) + r.treinos.length - cabe; f.treinos = f.treinos.concat(r.treinos.slice(0, cabe)); if (ex.length && ex[0].extra) f.treinos.push({ nome: 'Extras', extra: true, itens: ex.flatMap(t => t.itens) }); f.resto = f.resto.concat(r.resto); f.passo = 'revisao'; f.foto = f.foto || foto; window.scrollTo(0, 0); render();
 }
 const IA_ERRO = { teto_mes: 'A leitura por foto atingiu o limite deste mês. Ela volta no dia 1º. Colar o texto continua funcionando.', teto_dia: 'A leitura por foto atingiu o limite de hoje. Tente amanhã ou cole o texto.', limite_pessoa: 'Você já usou as leituras de hoje. Tente amanhã ou cole o texto.', desligado: 'A leitura por foto está desligada no momento. Você pode colar o texto.', foto_ruim: 'Não consegui usar essa imagem. Tente outra foto.', nao_e_ficha: 'Essa foto não parece uma ficha de treino. Tente outra ou cole o texto.' };
 const FIC_MAX = 5; /* fotos por vez: o mesmo limite diário do servidor */
@@ -2052,15 +2080,15 @@ function renderFicha(){
       ${!it.id ? `<div class="stack" style="gap:6px">${it.op.map(id => `<button class="opt" data-a="fi-id" ${v} data-val="${id}">${esc(EX[id].name)}<span class="d">${esc(EQUIP_NAME[id] || '')}</span></button>`).join('')}<button class="btn ghost sm" data-a="fi-busca" ${v}>${it.op.length ? 'É outro exercício' : 'Escolher exercício'}</button></div>` : ''}
       <div class="grid2" style="align-items:end"><div class="stack" style="gap:4px;min-width:0"><span class="small muted">Séries</span><div class="stp"><button type="button" data-a="fi-sets" ${v} data-d="-1" aria-label="Menos séries">−</button><span class="in num" style="display:flex;align-items:center;justify-content:center">${it.sets == null ? '?' : it.sets}</span><button type="button" data-a="fi-sets" ${v} data-d="1" aria-label="Mais séries">+</button></div></div>
         <label class="stack small muted" style="gap:4px;min-width:0">Repetições<input class="in num" data-ficr="${ti}-${i}" value="${esc(ficRepsTxt(it))}" placeholder="O app define" maxlength="24" autocomplete="off"></label></div>
-      ${it.obs ? `<span class="small muted" style="overflow-wrap:anywhere">Observação: ${esc(it.obs)}</span>` : ''}
+      ${it.aq ? `<span class="small muted">Aquecimento: ${it.aq.sets}x${it.aq.reps}${it.aq.nota ? ', ' + esc(it.aq.nota) : ''}</span>` : ''}${it.extra ? `<div class="stack" style="gap:4px"><span class="small" ${(it.em || []).length ? '' : 'style="color:var(--warn)"'}>Em quais treinos ele entra?${it.freq ? ' A ficha pede ' + esc(it.freq) + '.' : ''}</span><div class="row" style="flex-wrap:wrap;gap:6px">${f.treinos.filter(t => !t.extra).map((t, k) => `<button class="opt" style="width:auto;min-width:48px;text-align:center" data-a="fi-em" ${v} data-val="${k}" aria-pressed="${it.em.includes(k)}" aria-label="Treino ${TK[k]}">${TK[k]}</button>`).join('')}</div></div>` : ''}${it.obs ? `<span class="small muted" style="overflow-wrap:anywhere">Observação: ${esc(it.obs)}</span>` : ''}
       ${it.id ? `<button class="link" style="align-self:flex-start;padding:0;min-height:36px;font-size:13px" data-a="fi-busca" ${v}>Trocar exercício</button>` : ''}</div>`; };
-  const old = S.main.custom && (S.main.custom.treinos || []).length;
-  return `${head}${erro}<p class="small muted">${all.length} ${all.length === 1 ? 'exercício' : 'exercícios'} em ${f.treinos.length} ${f.treinos.length === 1 ? 'treino' : 'treinos'}. Compare com a sua ficha antes de salvar.</p>
+  const nT = f.treinos.filter(t => !t.extra).length; const old = S.main.custom && (S.main.custom.treinos || []).length;
+  return `${head}${erro}<p class="small muted">${all.length} ${all.length === 1 ? 'exercício' : 'exercícios'} em ${nT} ${nT === 1 ? 'treino' : 'treinos'}. Compare com a sua ficha antes de salvar.</p>
     ${f.fotos && f.fotos.length ? `<details class="card"><summary style="cursor:pointer;font-weight:600;min-height:36px">${f.fotos.length > 1 ? 'Ver as fotos' : 'Ver a foto'}</summary>${f.fotos.map((x, i) => `<img src="${x}" alt="Foto ${i + 1} da sua ficha" style="width:100%;border-radius:8px;margin-top:8px">`).join('')}</details>` : ''}
     ${pend ? `<div class="banner warn"><p class="small"><strong>${pend} ${pend === 1 ? 'exercício precisa' : 'exercícios precisam'} da sua confirmação.</strong> ${pend === 1 ? 'Está marcado' : 'Estão marcados'} com uma linha ao lado.</p></div>` : ''}
-    ${f.treinos.length === 1 && all.length > 10 ? '<p class="small muted">Tudo entrou em um treino só. Se a ficha tem mais de um, volte e escreva "Treino A", "Treino B" antes de cada parte.</p>' : ''}
+    ${nT === 1 && all.length > 10 ? '<p class="small muted">Tudo entrou em um treino só. Se a ficha tem mais de um, volte e escreva "Treino A", "Treino B" antes de cada parte.</p>' : ''}
     ${f.sobrou ? `<p class="small" style="color:var(--warn)">O app aceita até 7 treinos. ${f.sobrou} ${f.sobrou === 1 ? 'ficou' : 'ficaram'} de fora.</p>` : ''}
-    ${f.treinos.map((t, ti) => `<div class="card"><label class="f">Nome do treino ${TK[ti]}<input class="in" data-ficn="${ti}" maxlength="32" placeholder="Ex.: Pernas" value="${esc(t.nome)}"></label><div class="list">${t.itens.map((it, i) => row(it, ti, i)).join('')}</div></div>`).join('')}
+    ${f.treinos.map((t, ti) => t.extra ? `<div class="card"><span style="font-weight:600">Exercícios extras</span><span class="small muted">A ficha traz estes à parte. Escolha em quais treinos eles entram, no final.</span><div class="list">${t.itens.map((it, i) => row(it, ti, i)).join('')}</div></div>` : `<div class="card"><label class="f">Nome do treino ${TK[ti]}<input class="in" data-ficn="${ti}" maxlength="40" placeholder="Ex.: Pernas" value="${esc(t.nome)}"></label><div class="list">${t.itens.map((it, i) => row(it, ti, i)).join('')}</div></div>`).join('')}
     ${f.resto.length ? `<div class="card"><span style="font-weight:600">Observações gerais da ficha</span><span class="small muted">Vão aparecer junto do seu treino. Remova o que não interessa. Se algo daqui for exercício, corrija o texto ou adicione depois em Editar meu treino.</span><div class="list small">${f.resto.map((x, i) => `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(x)}</span><button class="link" style="padding:0;min-height:36px;flex:none;color:var(--muted)" data-a="fi-nota" data-i="${i}" aria-label="Remover observação: ${esc(x)}">Remover</button></div>`).join('')}</div></div>` : ''}
     ${falta ? `<p class="small muted">${falta} ${falta === 1 ? 'exercício usa' : 'exercícios usam'} aparelho que você não marcou em ${esc(envNome(place))}. No treino, o app sugere uma troca. A ficha não muda.</p>` : ''}
     ${old ? '<p class="small muted">Sua ficha atual fica guardada. Você pode voltar a ela na aba Plano.</p>' : ''}
@@ -2088,15 +2116,16 @@ function ficClick(a, el){
   if (a === 'fi-fecha') { UI.modal = null; renderLayer(); return; }
   if (a === 'fi-busca') { ficBusca(Number(el.dataset.t), Number(el.dataset.i)); return; }
   if (a === 'fi-id' && it && EX[val]) { it.id = val; it.certo = true; UI.modal = null; render(); return; }
-  if (a === 'fi-del' && it) { t.itens.splice(Number(el.dataset.i), 1); if (!t.itens.length) f.treinos.splice(Number(el.dataset.t), 1); if (!f.treinos.length) { f.passo = 'entrada'; f.foto = false; f.fotos = []; } render(); return; }
+  if (a === 'fi-em' && it) { const k = Number(val); it.em = it.em.includes(k) ? it.em.filter(x => x !== k) : it.em.concat(k).sort(); render(); return; }
+  if (a === 'fi-del' && it) { t.itens.splice(Number(el.dataset.i), 1); if (!t.itens.length) { const k = Number(el.dataset.t); f.treinos.splice(k, 1); if (!t.extra) f.treinos.forEach(y => { if (y.extra) y.itens.forEach(z => { z.em = z.em.filter(q => q !== k).map(q => q > k ? q - 1 : q); }); }); } if (!f.treinos.some(y => !y.extra)) { f.treinos = []; f.passo = 'entrada'; f.foto = false; f.fotos = []; } render(); return; }
   if (a === 'fi-sets' && it) { it.sets = it.sets == null ? 3 : Math.max(1, Math.min(10, it.sets + Number(el.dataset.d))); it.serieDif = !!(it.serie && it.serie.length !== it.sets); render(); return; }
   if (a === 'fi-save') { if (f.treinos.flatMap(x => x.itens).some(ficPend)) return;
     if (S.main.custom && (S.main.custom.treinos || []).length) { S.main.customAnt = S.main.custom; }
-    S.main.custom = { ativo: true, foco: (S.main.custom && S.main.custom.foco) || cbNew().foco, origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.map((x, i) => ({ k: TK[i], nome: x.nome.trim(), ex: x.itens.map(e => ficDados({ id: e.id, sets: e.sets }, e)) })), notas: f.resto.slice(0, 20).map(x => String(x).slice(0, 160)), desde: today() };
+    S.main.custom = { ativo: true, foco: (S.main.custom && S.main.custom.foco) || cbNew().foco, origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.filter(x => !x.extra).map((x, i) => ({ k: TK[i], nome: x.nome.trim(), ex: x.itens.concat(f.treinos.filter(y => y.extra).flatMap(y => y.itens.filter(z => z.em.includes(i)))).map(e => ficDados({ id: e.id, sets: e.sets }, e)) })), notas: f.resto.slice(0, 20).map(x => String(x).slice(0, 160)), desde: today() };
     STATS.track('ficha_importada', { origem: f.foto ? 'foto' : 'texto', treinos: f.treinos.length }); saveMain(); UI.fic = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Ficha salva. O app já usa o seu treino.'); return; }
 }
 /* copia só o que a ficha define: repetições, tempo e observação */
-function ficDados(o, e){ if (e.reps) o.reps = e.reps.slice(); if (e.serie) o.serie = e.serie.slice(); if (e.seg) o.seg = e.seg; if (e.obs) o.obs = String(e.obs).slice(0, 120); return o; }
+function ficDados(o, e){ if (e.reps) o.reps = e.reps.slice(); if (e.serie) o.serie = e.serie.slice(); if (e.seg) o.seg = e.seg; if (e.aq) o.aq = Object.assign({}, e.aq); if (e.obs) o.obs = String(e.obs).slice(0, 120); return o; }
 function cbEst(t){ return Math.round((t.ex || []).filter(e => EX[e.id]).reduce((a, e) => a + (e.sets || 3) * (40 + 75) + 30, 0) / 60) + 8; }
 function cbWeek(cb){
   const days = liftDias().length || 3; const n = cb.treinos.filter(t => t.ex.length).length || 1; const out = {};
@@ -2197,7 +2226,7 @@ function makeItem(id, slot, i, prio, goal, ph, ret, minutes, sets, warm, place, 
     }
   }
   if (fr || fs) tech = null;
-  return Object.assign({ id, slot, prio, sets, reps, target, kg, rest, tech, warm: !!warm }, ref != null ? { ref, teto } : {}, fic ? { fic } : {}, serie ? { serie } : {});
+  return Object.assign({ id, slot, prio, sets, reps, target, kg, rest, tech, warm: !!warm || !!(fic && fic.aq) }, ref != null ? { ref, teto } : {}, fic ? { fic } : {}, serie ? { serie } : {});
 }
 function repsLabel(it){
   if (it.target.tempo) return it.target.tempo + ' s';
@@ -2915,7 +2944,7 @@ function renderRun(){
     ${it.adiado ? '<span class="chip" style="align-self:flex-start">Você deixou este para depois</span>' : ''}
     <div class="stack" style="gap:6px"><span class="small muted">Aparelho ocupado ou não dá para fazer agora?</span>
       <div class="${r.idx < n - 1 ? 'grid3' : 'grid2'}" style="gap:6px">${r.idx < n - 1 ? '<button class="btn ghost sm" style="padding:0 6px" data-a="ex-later">Fazer depois</button>' : ''}<button class="btn ghost sm" style="padding:0 6px" data-a="swap" data-k="ocupado">Trocar</button><button class="btn ghost sm" style="padding:0 6px" data-a="ex-skip">Pular</button></div></div>
-    ${it.warm && !r.askRir ? `<div class="card" style="padding:4px 16px;gap:0;${log.warmDone ? '' : 'background:var(--accent-soft)'}">${tick('warm-set', String(r.idx), !!log.warmDone, log.warmDone ? 'Série de aquecimento feita' : '<strong>Antes da série 1:</strong> 1 série de aquecimento com metade da carga, 15 repetições', '')}</div>` : ''}
+    ${it.warm && !r.askRir ? `<div class="card" style="padding:4px 16px;gap:0;${log.warmDone ? '' : 'background:var(--accent-soft)'}">${tick('warm-set', String(r.idx), !!log.warmDone, log.warmDone ? 'Aquecimento feito' : it.fic && it.fic.aq ? `<strong>Antes da série 1:</strong> aquecimento da sua ficha, ${it.fic.aq.sets} ${it.fic.aq.sets === 1 ? 'série' : 'séries'} de ${it.fic.aq.reps}${it.fic.aq.nota ? ', ' + esc(it.fic.aq.nota) : ''}` : '<strong>Antes da série 1:</strong> 1 série de aquecimento com metade da carga, 15 repetições', '')}</div>` : ''}
     ${main}
     <div class="grid3" style="gap:2px"><button class="link" data-a="swap" data-k="facil">Mais fácil</button><button class="link" data-a="swap" data-k="dificil">Mais difícil</button><button class="link warn" data-a="pain">Senti dor</button></div>
     ${it.tech?`<div class="banner info"><span class="eyebrow">Técnica: ${esc(TECH[it.tech].name)}</span><p class="small">${esc(TECH[it.tech].d)}</p></div>`:''}

@@ -75,8 +75,10 @@ Regras:
 - Nunca complete, corrija, sugira ou adivinhe exercícios, séries ou repetições. O que não estiver escrito fica null ou vazio.
 - "texto": a linha como está na ficha. "nome": só o nome do exercício, com a barra, o halter ou a máquina se estiver escrito, abrindo abreviações óbvias.
 - "series": número inteiro ou null. "repeticoes": como escrito, por exemplo "12", "8-12", "12/10/8", "30s", "falha". Vazio se não houver.
+- Se a linha tiver séries de aquecimento e séries de treino, como "2x20 (aquecimento) + 5x8", ponha em "series" e "repeticoes" só as de treino e copie a linha inteira em "texto".
 - "obs": carga, descanso, cadência ou método escritos nessa linha. Vazio se não houver.
 - "duvida": true quando a letra, um corte ou o reflexo deixam o nome ou um número incerto.
+- Exercícios que a ficha traz à parte ("treino conclusivo", "extras") vão em um item próprio de "treinos", com esse nome, e a frequência ("2x na semana") em "obs" de cada um.
 - Um item em "treinos" para cada divisão (A, B, segunda...). Se não houver divisão, use um só com nome vazio.
 - "resto": outras linhas sobre o treino que não são exercícios. Não transcreva nome de pessoas, telefone, documento, peso, medidas, doenças nem outros dados pessoais.
 - Se a imagem não for uma ficha de treino, responda ficha=false e listas vazias.
