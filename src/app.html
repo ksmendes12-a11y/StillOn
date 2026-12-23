@@ -2187,10 +2187,56 @@ function ficBusca(ti, i){
   UI.modal = { html: () => `<div class="between" style="align-items:center"><h2>Escolher exercício</h2><button class="link" style="padding:0;min-height:40px;flex:none" data-a="fi-fecha">Fechar</button></div><p class="small muted">Na ficha: ${esc(it.texto)}</p><input class="in" id="fi-q" type="search" placeholder="Buscar pelo nome" aria-label="Buscar exercício" value="${esc(UI.ficQ)}"><div class="stack" style="gap:6px" id="fi-l">${ficLista()}</div>` };
   renderLayer();
 }
-function ficLista(){
-  const q = ficToks(UI.ficQ || ''); const l = Object.keys(EX).filter(id => !/^aq_/.test(id)).map(id => { const n = fNorm(EX[id].name + ' ' + (EQUIP_NAME[id] || '') + ' ' + (FIC_ALIAS[id] || '')); return [id, q.filter(w => n.includes(w)).length]; });
+function ficLista(){ return ficOpcoes(UI.ficQ, 'fi-id', `data-t="${UI.ficAlvo[0]}" data-i="${UI.ficAlvo[1]}"`); }
+function ficOpcoes(txt, acao, attrs){
+  const q = ficToks(txt || ''); const l = Object.keys(EX).filter(id => !/^aq_/.test(id)).map(id => { const n = fNorm(EX[id].name + ' ' + (EQUIP_NAME[id] || '') + ' ' + (FIC_ALIAS[id] || '')); return [id, q.filter(w => n.includes(w)).length]; });
   const mx = Math.max(0, ...l.map(x => x[1])); const r = (q.length ? l.filter(x => x[1] && x[1] === mx) : l).sort((a, b) => EX[a[0]].name.localeCompare(EX[b[0]].name, 'pt')).slice(0, 40);
-  return r.map(([id]) => `<button class="opt" data-a="fi-id" data-t="${UI.ficAlvo[0]}" data-i="${UI.ficAlvo[1]}" data-val="${id}">${esc(EX[id].name)}<span class="d">${esc(EQUIP_NAME[id] || '')}</span></button>`).join('') || '<p class="small muted">Nenhum exercício encontrado.</p>';
+  return r.map(([id]) => `<button class="opt" data-a="${acao}" ${attrs} data-val="${id}">${esc(EX[id].name)}<span class="d">${esc(EQUIP_NAME[id] || '')}</span></button>`).join('') || '<p class="small muted">Nenhum exercício encontrado.</p>';
+}
+/* editar um exercício da ficha: na aba Plano (salva na hora) ou no editor completo (salva com o resto) */
+function edLista(){ return UI.exEd.onde === 'cb' ? UI.cb.treinos : S.main.custom.treinos; }
+function openExEd(onde, t, i){
+  const cn = document.getElementById('cb-nome'); if (onde === 'cb' && cn && UI.cb.treinos[t]) UI.cb.treinos[t].nome = cn.value;
+  const l = onde === 'cb' ? UI.cb.treinos : S.main.custom.treinos; const e = l[t] && l[t].ex[i]; if (!e) return;
+  UI.exEd = { onde, t, i, para: t, id: e.id, sets: e.sets || 3, reps: ficRepsTxt(e), obs: e.obs || '', aq: !!e.aq, aqS: e.aq ? e.aq.sets : 2, aqR: e.aq ? e.aq.reps : 15, busca: false, q: '', erro: '', apagar: false };
+  UI.modal = { html: exEdHtml }; renderLayer();
+}
+function exEdHtml(){
+  const d = UI.exEd; if (!d) return ''; const l = edLista(); const ex = EX[d.id];
+  if (d.busca) return `<div class="between" style="align-items:center"><h2>Trocar exercício</h2><button class="link" style="padding:0;min-height:44px;flex:none" data-a="xe-volta">Voltar</button></div><input class="in" id="xe-q" type="search" placeholder="Buscar pelo nome" aria-label="Buscar exercício" value="${esc(d.q)}"><div class="stack" style="gap:6px" id="xe-l">${ficOpcoes(d.q, 'xe-id', '')}</div>`;
+  const st = (a, v, n) => `<div class="stp"><button type="button" data-a="${a}" data-d="-1" aria-label="Menos ${n}">−</button><span class="in num" style="display:flex;align-items:center;justify-content:center">${v}</span><button type="button" data-a="${a}" data-d="1" aria-label="Mais ${n}">+</button></div>`;
+  return `<div class="between" style="align-items:flex-start;gap:8px"><h2 style="min-width:0;overflow-wrap:anywhere">${esc(ex.name)}</h2><button class="link" style="padding:0;min-height:44px;flex:none" data-a="xe-fecha">Cancelar</button></div>
+    <button class="btn ghost sm" data-a="xe-busca">Trocar exercício</button>
+    <div class="grid2" style="align-items:end"><div class="stack" style="gap:4px;min-width:0"><span class="small muted">Séries</span>${st('xe-sets', d.sets, 'séries')}</div>
+      <label class="stack small muted" style="gap:4px;min-width:0">${ex.tempo ? 'Tempo' : 'Repetições'}<input class="in num" id="xe-reps" maxlength="24" autocomplete="off" placeholder="${ex.tempo ? 'Ex.: 40s' : 'Ex.: 8-12'}" value="${esc(d.reps)}"></label></div>
+    ${d.erro ? `<p class="small" role="alert" style="color:var(--warn)">${esc(d.erro)}</p>` : '<p class="small muted">Se deixar em branco, o app define as repetições.</p>'}
+    <button class="gchk" data-a="xe-aq" aria-pressed="${d.aq}"><i></i><span>Tem aquecimento</span></button>
+    ${d.aq ? `<div class="grid2"><div class="stack" style="gap:4px"><span class="small muted">Séries leves</span>${st('xe-aqs', d.aqS, 'séries de aquecimento')}</div><div class="stack" style="gap:4px"><span class="small muted">Repetições</span>${st('xe-aqr', d.aqR, 'repetições de aquecimento')}</div></div>` : ''}
+    <label class="f">Observação<input class="in" id="xe-obs" maxlength="120" placeholder="Ex.: descer devagar" value="${esc(d.obs)}"></label>
+    ${l.length > 1 ? `<div class="stack" style="gap:6px"><span class="small muted">Treino</span><div class="row" style="flex-wrap:wrap;gap:6px">${l.map((t, k) => `<button class="opt c" style="width:auto;min-width:48px;min-height:44px;padding:4px 12px" data-a="xe-para" data-val="${k}" aria-pressed="${d.para === k}" aria-label="Passar para o treino ${esc(t.k)}">${esc(t.k)}</button>`).join('')}</div>${d.para !== d.t ? `<span class="small muted">Vai para o fim do treino ${esc(l[d.para].k)}.</span>` : ''}</div>` : ''}
+    <button class="btn" data-a="xe-ok">${d.onde === 'cb' ? 'Pronto' : 'Salvar'}</button>
+    <button class="link" style="align-self:center;min-height:44px;color:var(--warn)" data-a="xe-del">${d.apagar ? 'Toque de novo para remover' : 'Remover do treino'}</button>`;
+}
+function exEdClick(a, el){
+  const d = UI.exEd; const val = el.dataset.val, dd = Number(el.dataset.d); const g = id => document.getElementById(id); if (g('xe-reps')) { d.reps = g('xe-reps').value.trim(); d.obs = g('xe-obs').value.trim(); } if (a !== 'xe-del') d.apagar = false;
+  const fecha = () => { UI.exEd = null; UI.modal = null; render(); };
+  if (a === 'xe-fecha') { fecha(); return; }
+  if (a === 'xe-busca') { d.busca = true; d.q = ''; } else if (a === 'xe-volta') d.busca = false;
+  else if (a === 'xe-id' && EX[val]) { if (!!EX[val].tempo !== !!EX[d.id].tempo) d.reps = ''; d.id = val; d.busca = false; }
+  else if (a === 'xe-sets') d.sets = Math.max(1, Math.min(10, d.sets + dd)); else if (a === 'xe-aq') d.aq = !d.aq;
+  else if (a === 'xe-aqs') d.aqS = Math.max(1, Math.min(5, d.aqS + dd)); else if (a === 'xe-aqr') d.aqR = Math.max(1, Math.min(50, d.aqR + dd)); else if (a === 'xe-para') d.para = Number(val);
+  else if (a === 'xe-del' || a === 'xe-ok') {
+    const l = edLista(); const t = l[d.t]; const nome = EX[d.id].name;
+    if (a === 'xe-del') { if (!d.apagar) { d.apagar = true; renderLayer(); return; } if (d.onde !== 'cb' && l.reduce((n, x) => n + x.ex.length, 0) === 1) { d.apagar = false; d.erro = 'É o único exercício da ficha. Para mudar de treino, escolha o Plano do StillOn.'; renderLayer(); return; } t.ex.splice(d.i, 1); }
+    else {
+      const o = { id: d.id, sets: d.sets }; if (d.reps) { const m = new RegExp('^(' + FIC_NUM + ')\\s*(s|seg|segundos?|min|minutos?|reps?)?\\.?$', 'i').exec(d.reps); let x = m ? ficReps(m[1], m[2]) : { ruim: true }; if (EX[d.id].tempo && m && !m[2] && x.reps && !x.serie) x = { seg: x.reps[1] };
+        if (x.ruim || (x.seg && !EX[d.id].tempo)) { d.erro = 'Não entendi. Escreva como 12, 8-12 ou 12/10/8.'; renderLayer(); return; } if (x.serie && x.serie.length !== d.sets) { d.erro = `São ${d.sets} séries e ${x.serie.length} números de repetições. Corrija um dos dois.`; renderLayer(); return; } Object.assign(o, x); }
+      if (d.aq) { const v = t.ex[d.i].aq; o.aq = Object.assign({}, v && v.nota ? { nota: v.nota } : {}, { sets: d.aqS, reps: d.aqR }); } if (d.obs) o.obs = d.obs; if (d.para === d.t) t.ex[d.i] = o; else { t.ex.splice(d.i, 1); l[d.para].ex.push(o); }
+    }
+    if (d.onde !== 'cb') { const c = S.main.custom; const k0 = l[a === 'xe-ok' ? d.para : d.t]; c.treinos = l.filter(x => x.ex.length); c.treinos.forEach((x, i) => { x.k = TK[i]; }); UI.pvDay = Math.max(0, c.treinos.indexOf(k0)); if (S.main.hojeSw) delete S.main.hojeSw; saveMain(); }
+    fecha(); toast(a === 'xe-del' ? nome + ' saiu do treino.' : d.onde === 'cb' ? 'Alterado. Toque em Salvar no fim da página.' : 'Ficha atualizada.'); return;
+  }
+  d.erro = ''; renderLayer();
 }
 function ficClick(a, el){
   const f = UI.fic; const ta = document.getElementById('fi-txt'); if (ta) f.txt = ta.value; const val = el.dataset.val; const t = f.treinos[Number(el.dataset.t)]; const it = t && t.itens[Number(el.dataset.i)];
@@ -2235,7 +2281,7 @@ function openMontar(){
 }
 function renderMontar(){
   const cb = UI.cb || (UI.cb = cbNew()); const place = cbPlace(); const p = P(); const days = liftDias().length || 3;
-  const head = `<div class="row" style="gap:4px"><button class="link" style="color:var(--ink);text-decoration:none;padding:0;min-width:44px" aria-label="Voltar" data-a="cb-close">${svg('x')}</button><h1>Montar meu treino</h1></div>`;
+  const head = `<div class="row" style="gap:4px"><button class="link" style="color:var(--ink);text-decoration:none;padding:0;min-width:44px" aria-label="Voltar" data-a="cb-close">${svg('x')}</button><h1>${cb.step === 'setup' ? 'Montar meu treino' : 'Editar treino'}</h1></div>`;
   if (cb.step === 'setup') {
     return `${head}<p class="small muted">Você escolhe os exercícios. O app cuida das cargas, do descanso e de avisar quando subir o peso.</p>
       <div class="card"><span style="font-weight:600">Qual é o seu foco?</span><span class="small muted">Esses músculos aparecem primeiro na hora de escolher.</span>
@@ -2249,7 +2295,7 @@ function renderMontar(){
   const tabs = `<div class="row" style="flex-wrap:wrap;gap:6px">${cb.treinos.map((x, i) => `<button class="opt c" style="min-height:40px;padding:4px 14px" data-a="cb-tab" data-val="${i}" aria-pressed="${i === cb.cur}">${x.k}${x.ex.length ? '' : ' ·'}</button>`).join('')}${cb.treinos.length < 7 ? '<button class="link" style="min-height:40px;padding:0 6px" data-a="cb-addt">+ treino</button>' : ''}</div>`;
   const rows = t.ex.map((e, i) => { const ex = EX[e.id]; if (!ex) return ''; return `<div style="flex-direction:column;gap:6px;align-items:stretch">
       <div class="between" style="align-items:flex-start;gap:8px"><span style="min-width:0"><span style="font-weight:500">${i + 1}. ${esc(ex.name)}</span><br><span class="muted" style="font-size:12px">${esc(cbGroupsOf(e.id).map(g => GROUP_NAME[g]).join(', '))} · ${esc(EQUIP_NAME[e.id] || '')}${ficRepsTxt(e) ? ' · ' + esc(ficRepsTxt(e)) + (e.seg ? '' : ' rep.') : ''}</span></span>
-        <button class="link" style="padding:0;min-height:36px;flex:none;color:var(--muted)" data-a="cb-del" data-val="${i}" aria-label="Remover ${esc(ex.name)}">Remover</button></div>
+        <button class="link" style="padding:0;min-height:40px;flex:none" data-a="ex-ed" data-o="cb" data-t="${cb.cur}" data-i="${i}" aria-label="Editar ${esc(ex.name)}">Editar</button></div>
       <div class="between" style="align-items:center"><div class="stp" style="width:190px;grid-template-columns:44px minmax(0,1fr) 44px"><button type="button" data-a="cb-sets" data-val="${i}" data-d="-1" aria-label="Menos séries">−</button><span class="in num" style="display:flex;align-items:center;justify-content:center;white-space:nowrap;font-size:15px;padding:0 4px">${e.sets || 3} séries</span><button type="button" data-a="cb-sets" data-val="${i}" data-d="1" aria-label="Mais séries">+</button></div>
         <span class="row" style="gap:4px"><button class="btn ghost sm" style="min-width:44px;padding:0" data-a="cb-mv" data-val="${i}" data-d="-1" aria-label="Subir" ${i ? '' : 'disabled'}>↑</button><button class="btn ghost sm" style="min-width:44px;padding:0" data-a="cb-mv" data-val="${i}" data-d="1" aria-label="Descer" ${i < t.ex.length - 1 ? '' : 'disabled'}>↓</button></span></div></div>`; }).join('');
   const st = g => { const v = wk[g] || 0; const lo = foco.has(g) ? 10 : 4; return v === 0 ? ['nenhuma', 'var(--muted)'] : v < lo ? [v + ' séries · pouco', 'var(--warn)'] : v > 25 ? [v + ' séries · muito', 'var(--warn)'] : [v + ' séries', 'var(--ok)']; };
@@ -3907,7 +3953,7 @@ function segueCard(k, titulo, ficha, app, extra){
 /* aba Plano de quem usa ficha própria: só o que vale para ela. As fases e divisões do plano automático não aparecem */
 function renderPlanoMeu(x){
   const p = P(); const c = S.main.custom; const rot = SPLITS.CUSTOM.rot; const n = rot.length; const ds = x.days; const alt = modoCardio(p) === 'alternado';
-  const di = Math.min(UI.pvDay || 0, n - 1); const w = buildWorkout(p.minutos || 45, mainEnv().id, { ph: x.ph, dayIdx: di, preview: true }); const tot = w.items.reduce((a, it) => a + it.sets, 0);
+  const di = Math.min(UI.pvDay || 0, n - 1); const w = buildWorkout(p.minutos || 45, mainEnv().id, { ph: x.ph, dayIdx: di, preview: true }); const tot = w.items.reduce((a, it) => a + it.sets, 0); const tc = Math.max(0, c.treinos.findIndex(t => t.ex === rot[di].ex));
   const ritmo = n === 1 ? `Você repete o mesmo treino ${ds} vezes por semana.` : ds === n ? `Com ${ds} dias, você completa a ficha toda semana.` : ds > n ? `Com ${ds} dias, você completa a ficha e recomeça na mesma semana.` : `Sua ficha tem ${n} treinos e você escolheu ${ds} ${ds === 1 ? 'dia' : 'dias'} de musculação. A ficha não fecha na semana: o treino seguinte fica para a próxima.`;
   const fc = ficCardio(); const fd = ficDescanso() || (c.treinos.some(t => (t.ex || []).some(e => descansoDe(e.obs))) ? 1 : null);
   const cardioFicha = (c.notas || []).filter(t => /^cardio:/i.test(t)).map(t => t.replace(/^cardio:\s*/i, '')); const li = (a, b) => `<div style="flex-direction:column;align-items:flex-start;gap:2px"><span style="font-weight:600">${a}</span><span class="muted">${b}</span></div>`;
@@ -3919,9 +3965,9 @@ function renderPlanoMeu(x){
     <div class="card"><span style="font-weight:600">Seus treinos</span>
       ${n > 1 ? `<div class="row" style="flex-wrap:wrap;gap:6px">${rot.map((r, i) => `<button class="opt c" style="min-height:44px;min-width:44px;padding:4px 12px" data-a="pvd" data-val="${i}" aria-pressed="${i === di}" aria-label="Treino ${esc(r.k)}">${esc(r.k)}</button>`).join('')}</div>` : ''}
       <div class="stack" style="gap:2px"><span style="font-weight:600">${esc(w.title)}</span><span class="small muted">${w.items.length} ${w.items.length === 1 ? 'exercício' : 'exercícios'} · ${tot} séries · cerca de ${w.est} min${w.cardio ? ', com ' + w.cardio + ' min de cardio no fim' : ''}</span></div>
-      <div class="list small">${w.items.map(it => { const aq = it.fic && it.fic.aq; const ob = [it.orig && EX[it.orig] ? 'No lugar de ' + EX[it.orig].name + ', que não há neste local' : '', aq ? `Aquecimento: ${aq.sets}x${aq.reps}${aq.nota ? ', ' + aq.nota : ''}` : '', it.fic && it.fic.obs].filter(Boolean); return `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(EX[it.id].name)}${ob.length ? `<br><span class="muted" style="font-size:12px">${ob.map(esc).join('<br>')}</span>` : ''}</span><span class="num muted" style="white-space:nowrap;text-align:right">${it.sets}× ${repsLabel(it)}</span></div>`; }).join('')}</div>
+      <div class="list small">${w.items.map(it => { const aq = it.fic && it.fic.aq; const ob = [it.orig && EX[it.orig] ? 'No lugar de ' + EX[it.orig].name + ', que não há neste local' : '', aq ? `Aquecimento: ${aq.sets}x${aq.reps}${aq.nota ? ', ' + aq.nota : ''}` : '', it.fic && it.fic.obs].filter(Boolean); return `<div><span style="min-width:0;overflow-wrap:anywhere">${esc(EX[it.id].name)}${ob.length ? `<br><span class="muted" style="font-size:12px">${ob.map(esc).join('<br>')}</span>` : ''}</span><span style="flex:none;text-align:right"><span class="num muted" style="white-space:nowrap">${it.sets}× ${repsLabel(it)}</span><br><button class="link" style="padding:0 0 0 12px;min-height:40px;font-size:13px" data-a="ex-ed" data-o="plano" data-t="${tc}" data-i="${(() => { const id = it.orig || it.id; let k = w.items.slice(0, w.items.indexOf(it)).filter(z => (z.orig || z.id) === id).length; return c.treinos[tc].ex.findIndex(e => e.id === id && k-- === 0); })()}" aria-label="Editar ${esc(EX[it.id].name)}">Editar</button></span></div>`; }).join('')}</div>
       ${w.sem && w.sem.length ? `<p class="small muted">Sem opção em ${esc(envNome(w.place))}: ${esc(w.sem.map(id => EX[id].name).join(', '))}.</p>` : ''}
-      <button class="btn sm" data-a="montar">Editar meu treino</button><button class="btn ghost sm" data-a="ficha">Importar outra ficha</button>${S.main.customAnt ? `<button class="link" style="align-self:center;min-height:40px" data-a="ficha-ant">Voltar à ficha anterior</button>` : ''}</div>
+      <button class="btn sm" data-a="ed-treino" data-val="${tc}">Editar o treino ${esc(rot[di].k)}</button><p class="small muted">Adicionar exercícios, mudar o nome ou a ordem, criar ou excluir treinos.</p><button class="btn ghost sm" data-a="ficha">Importar outra ficha</button>${S.main.customAnt ? `<button class="link" style="align-self:center;min-height:40px" data-a="ficha-ant">Voltar à ficha anterior</button>` : ''}</div>
     ${notasCard()}
     <div class="card"><div class="between"><span style="font-weight:600">Próximas 4 semanas</span><span class="small muted">${MESES[x.now.getMonth()]}</span></div>
       <div class="cal">${DIAS.map(l => `<div class="small muted" style="text-align:center;font-size:11px">${l}</div>`).join('')}${x.cells}</div>
@@ -4289,6 +4335,9 @@ document.addEventListener('click', async ev => {
       saveMain(); UI.cb = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Treino salvo. A partir de agora, o app usa o seu treino.' + (vaz ? ' Treinos vazios foram removidos.' : '')); return; }
     if (a === 'cb-auto') { if (S.main.custom) S.main.custom.ativo = false; saveMain(); UI.cb = null; UI.view = 'plano'; render(); toast('Voltou ao treino montado pelo app. O seu fica guardado.'); return; }
   }
+  if (a && a.startsWith('xe-') && UI.exEd) { exEdClick(a, el); return; }
+  if (a === 'ex-ed') { openExEd(el.dataset.o, Number(el.dataset.t), Number(el.dataset.i)); return; }
+  if (a === 'ed-treino') { openMontar(); UI.cb.cur = Math.min(Number(val) || 0, UI.cb.treinos.length - 1); render(); return; }
   if (a === 'seguir' && S.main.custom) { S.main.custom.ativo = val === 'ficha'; UI.pvDay = 0; saveMain(); render(); toast(val === 'ficha' ? 'Pronto: o app segue a sua ficha.' : 'Pronto: o app monta o treino. Sua ficha fica guardada.'); return; }
   if (a === 'segue' && S.main.custom) { S.main.custom.segue = Object.assign({}, S.main.custom.segue, { [el.dataset.g]: val }); saveMain(); render(); return; }
   if (a === 'ficha') { openFicha(); return; }
@@ -4413,7 +4462,7 @@ document.addEventListener('click', async ev => {
   if (a === 'er-apply') { const st = UI.modal.st; S.main.profile.prioridades = st.sel.concat(st.keepFat).slice(0, 2); S.main.profile.prioFonte = { date: st.ev.date, sug: st.sug }; saveMain(); UI.modal = null; UI.view = 'plano'; render(); window.scrollTo(0,0); toast('Treino ajustado pela avaliação.'); return; }
   if (a === 'unavoid') { delete S.main.avoid[val]; saveMain(); render(); return; }
 });
-document.addEventListener('input', ev => { if (ev.target && ev.target.id === 'fi-q') { UI.ficQ = ev.target.value; const l = document.getElementById('fi-l'); if (l) l.innerHTML = ficLista(); return; } if (ev.target && ev.target.dataset && ev.target.dataset.mi != null) { mdLive(); return; } if (ev.target && ev.target.id === 'lib-q') { UI.libQ = ev.target.value; const l = document.getElementById('lib-list'); if (l) l.innerHTML = libListHtml(); } });
+document.addEventListener('input', ev => { if (ev.target && ev.target.id === 'xe-q' && UI.exEd) { UI.exEd.q = ev.target.value; const l = document.getElementById('xe-l'); if (l) l.innerHTML = ficOpcoes(UI.exEd.q, 'xe-id', ''); return; } if (ev.target && ev.target.id === 'fi-q') { UI.ficQ = ev.target.value; const l = document.getElementById('fi-l'); if (l) l.innerHTML = ficLista(); return; } if (ev.target && ev.target.dataset && ev.target.dataset.mi != null) { mdLive(); return; } if (ev.target && ev.target.id === 'lib-q') { UI.libQ = ev.target.value; const l = document.getElementById('lib-list'); if (l) l.innerHTML = libListHtml(); } });
 document.addEventListener('change', async ev => {
   if (ev.target && ev.target.dataset && ev.target.dataset.fic && ev.target.files && ev.target.files[0]) { const l = Array.from(ev.target.files); ev.target.value = ''; ficFoto(l); return; }
   if (ev.target && ev.target.dataset && ev.target.dataset.ficn != null && UI.fic) { UI.fic.treinos[Number(ev.target.dataset.ficn)].nome = ev.target.value; return; }
