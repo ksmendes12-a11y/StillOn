@@ -4253,7 +4253,7 @@ document.addEventListener('click', async ev => {
       experiencia:d.experiencia, dias:d.dias, minutos:d.minutos, local:d.local, equip:d.equip, porte:d.porte||null, rede:d.rede||'', dores:d.dores,
       restricao:d.restricao, parou:d.parou, cardioMode:d.cardioMode || prev.cardioMode || 'separado', fit: fitDone(d.fit) ? d.fit : (prev.fit || null), fitStart: prev.fitStart || (fitDone(d.fit) ? Object.assign({date: today()}, d.fit) : null), gymEq: prev.gymEq, rot: prev.rot, prioFonte: prev.prioFonte, start: prev.start || today() };
     envSync(prev);
-    STATS.track(prev.objetivo ? 'perfil_refeito' : 'cadastro_concluido', { objetivo: d.objetivo || '', experiencia: d.experiencia || '', local: d.local || '', dias: (d.dias || []).length });
+    STATS.track(prev.objetivo ? 'perfil_refeito' : 'cadastro_concluido', { experiencia: d.experiencia || '', local: d.local || '', dias: (d.dias || []).length });
     saveMain(); UI.ob = null; UI.view = 'hoje'; UI.minutes = null; render(); window.scrollTo(0,0); return;
   }
   if (a === 'redo') { const p = P(); UI.ob = { step:0, d: Object.assign({ prioridades:[], dias:[], equip:[], dores:[], parou:[] }, JSON.parse(JSON.stringify(p))) }; render(); window.scrollTo(0,0); return; }
@@ -4291,7 +4291,7 @@ document.addEventListener('click', async ev => {
   if (a === 'gate-q') { const g = UI.gate; if (g) { g.q[Number(el.dataset.i)] = val === '1'; if (!g.q.some(v => v)) g.lib = false; render(); } return; }
   if (a === 'gate-ok') { const g = UI.gate; if (!g) return; const yes = g.q.some(v => v);
     S.main.aceite = { v: 1, em: today(), maior18: true, triagem: g.q.slice(), liberacao: yes ? !!g.lib : null }; UI.gate = null; saveMain();
-    STATS.track('aceite_termos', { triagem_sim: yes }); render(); window.scrollTo(0,0); return; }
+    STATS.track('aceite_termos'); render(); window.scrollTo(0,0); return; }
   if (a === 'gate-redo') { delete S.main.aceite; UI.gate = null; saveMain(); render(); window.scrollTo(0,0); return; }
   if (a === 'inst-x') { try { localStorage.setItem('pt_inst', 'x'); } catch(e){} render(); return; }
   if (a === 'inst-go') { if (instPrompt) { const pr = instPrompt; instPrompt = null; try { await pr.prompt(); } catch(e){} render(); } return; }
@@ -4365,7 +4365,7 @@ document.addEventListener('click', async ev => {
     if (a === 'cb-g') { UI.cbG = val; UI.cbAll = false; renderLayer(); return; }
     if (a === 'cb-all') { UI.cbAll = true; renderLayer(); return; }
     if (a === 'cb-tog') { const k = t.ex.findIndex(e => e.id === val); if (k >= 0) t.ex.splice(k, 1); else t.ex.push({ id: val, sets: 3 }); render(); return; }
-    if (a === 'cb-save') { const ok = cb.treinos.filter(x => x.ex.length); if (!ok.length) { toast('Adicione pelo menos um exercício.'); return; } STATS.track('treino_montado', { treinos: ok.length, foco: (cb.foco || []).join(',') });
+    if (a === 'cb-save') { const ok = cb.treinos.filter(x => x.ex.length); if (!ok.length) { toast('Adicione pelo menos um exercício.'); return; } STATS.track('treino_montado', { treinos: ok.length });
       const vaz = cb.treinos.length - ok.length; cb.treinos = ok; cb.treinos.forEach((x, i) => { x.k = TK[i]; });
       S.main.custom = { ativo: true, foco: cb.foco, ...(S.main.custom && S.main.custom.origem ? { origem: S.main.custom.origem } : {}), notas: (S.main.custom && S.main.custom.notas) || [], segue: (S.main.custom && S.main.custom.segue) || {}, treinos: cb.treinos.map(x => ({ k: x.k, nome: x.nome, ex: x.ex.map(e => ficDados({ id: e.id, sets: e.sets || 3 }, e)) })), desde: today() };
       saveMain(); UI.cb = null; UI.view = 'hoje'; window.scrollTo(0, 0); render(); toast('Treino salvo. A partir de agora, o app usa o seu treino.' + (vaz ? ' Treinos vazios foram removidos.' : '')); return; }
