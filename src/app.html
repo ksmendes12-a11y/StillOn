@@ -1313,7 +1313,7 @@ const STATS = (() => {
 })();
 const STAT_EV = { sessions: 'treino_concluido', cardios: 'atividade_registrada', refeicoes: 'refeicao_registrada', evals: 'avaliacao_salva', checkins: 'checkin_semanal' };
 function statItem(coll, it){
-  const pr = coll === 'sessions' ? { divisao: it.split || '', adaptado: !!it.adaptado, local: envOf(it.place).tipo, minutos: it.minutes >= 60 ? '60+' : it.minutes >= 40 ? '40-59' : '<40' } : coll === 'cardios' ? { tipo: it.tipo || 'Cardio', extra: !!it.extra } : {};
+  const pr = coll === 'sessions' ? { divisao: it.split || '', adaptado: !!it.adaptado, minutos: it.minutes >= 60 ? '60+' : it.minutes >= 40 ? '40-59' : '<40' } : coll === 'cardios' ? { tipo: ATIV.some(a => a[0] === it.tipo) ? it.tipo : 'Cardio', extra: !!it.extra } : {};
   if (STAT_EV[coll]) STATS.track(STAT_EV[coll], pr);
   if (coll === 'sessions' && S.sessions.length === 1) STATS.track('primeiro_treino_concluido');
 }
@@ -4253,7 +4253,7 @@ document.addEventListener('click', async ev => {
       experiencia:d.experiencia, dias:d.dias, minutos:d.minutos, local:d.local, equip:d.equip, porte:d.porte||null, rede:d.rede||'', dores:d.dores,
       restricao:d.restricao, parou:d.parou, cardioMode:d.cardioMode || prev.cardioMode || 'separado', fit: fitDone(d.fit) ? d.fit : (prev.fit || null), fitStart: prev.fitStart || (fitDone(d.fit) ? Object.assign({date: today()}, d.fit) : null), gymEq: prev.gymEq, rot: prev.rot, prioFonte: prev.prioFonte, start: prev.start || today() };
     envSync(prev);
-    STATS.track(prev.objetivo ? 'perfil_refeito' : 'cadastro_concluido', { experiencia: d.experiencia || '', local: d.local || '', dias: (d.dias || []).length });
+    STATS.track(prev.objetivo ? 'perfil_refeito' : 'cadastro_concluido');
     saveMain(); UI.ob = null; UI.view = 'hoje'; UI.minutes = null; render(); window.scrollTo(0,0); return;
   }
   if (a === 'redo') { const p = P(); UI.ob = { step:0, d: Object.assign({ prioridades:[], dias:[], equip:[], dores:[], parou:[] }, JSON.parse(JSON.stringify(p))) }; render(); window.scrollTo(0,0); return; }
@@ -4271,7 +4271,7 @@ document.addEventListener('click', async ev => {
   if (a === 'hoje-limpa') { delete S.main.hojeSw; saveMain(); render(); toast('Trocas de hoje desfeitas.'); return; }
   if (a === 'ex-hist') { openHist(val); return; }
   if (a === 'env-add') { openEnvAdd(); return; }
-  if (a === 'env-new') { let id = val, n = 2; const ids = new Set(envs().map(e => e.id).concat(S.sessions.map(s => s.place))); while (ids.has(id)) id = val + n++; const e = envNovo(val, id); if (id !== val && e.nome && e.nome === envNome(val)) e.nome += ' ' + (n - 1); S.main.envs.push(e); saveMain(); STATS.track('local_criado', { tipo: val }); UI.modal = null; UI.envId = id; UI.pwOpen = false; UI.view = 'local'; window.scrollTo(0,0); render(); return; }
+  if (a === 'env-new') { let id = val, n = 2; const ids = new Set(envs().map(e => e.id).concat(S.sessions.map(s => s.place))); while (ids.has(id)) id = val + n++; const e = envNovo(val, id); if (id !== val && e.nome && e.nome === envNome(val)) e.nome += ' ' + (n - 1); S.main.envs.push(e); saveMain(); STATS.track('local_criado'); UI.modal = null; UI.envId = id; UI.pwOpen = false; UI.view = 'local'; window.scrollTo(0,0); render(); return; }
   if (a === 'env-open') { UI.envId = val; UI.pwOpen = false; UI.view = 'local'; window.scrollTo(0,0); render(); return; }
   if (a === 'env-preset') { const e = envRead(); e.eq = semNada(ENV_PRESETS.find(x => x[0] === val)[2].concat('colchonete')); saveMain(); render(); return; }
   if (a === 'env-eq') { const e = envRead(); const pb = document.getElementById('pw-box'); UI.pwOpen = !!(pb && pb.open); const i = e.eq.indexOf(val); if (i >= 0) e.eq.splice(i, 1); else e.eq.push(val); saveMain(); render(); return; }
